@@ -117,7 +117,7 @@ final class ControlModel: ObservableObject {
             return
         }
         starting = true
-        Task {
+        Task { [self] in
             defer { starting = false }
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 refreshAudio()

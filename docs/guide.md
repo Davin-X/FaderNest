@@ -1,29 +1,53 @@
-# Setup and recovery
+# Setup, Permissions, and Recovery
 
-## HDMI audio
+## HDMI / DisplayPort Software Volume
 
-1. The bridge checks for HDMI or DisplayPort transport. A dock that reports USB may not qualify. In Audio MIDI Setup, select the physical HDMI output. Use stereo, 48,000 Hz. The bridge expects one stereo output and no input on that device.
-2. Install the driver package built by the packaging script. Quit audio apps and finish calls first. Restart the Mac or run `sudo killall coreaudiod` in Terminal to restart audio only. This interrupts other audio clients.
-3. In System Settings → Sound → Output select the **physical monitor**. Selecting FaderNest HDMI manually can leave audio silent because it has no playback bridge yet.
-4. Open FaderNest, choose **Enable HDMI volume** and allow microphone access. The app reads the virtual stereo input. The virtual input also makes system playback available to other apps with input access.
-5. Look for **Software volume** beside the display name. Try F11 before F12. Set the monitor’s hardware volume to a comfortable maximum.
+1. The bridge requires **HDMI** or **DisplayPort** transport. Docks or hubs that expose audio as USB do not qualify.
+2. In **Audio MIDI Setup**, confirm the physical display output is set to **stereo, 48,000 Hz** (one output stream, zero input streams).
+3. Install `.build/FaderNestAudio.pkg` produced by `./scripts/package-app.sh`. Finish calls and quit audio apps first, then restart your Mac or run `sudo killall coreaudiod` in Terminal to reload CoreAudio.
+4. In **System Settings → Sound → Output**, select the **physical monitor**. Selecting *FaderNest HDMI* manually before the bridge starts leaves audio silent.
+5. Open FaderNest, click **Enable HDMI volume**, and allow **Microphone** access. The app reads the virtual stereo input to forward system sound to your monitor. Note that other apps granted Microphone access can also capture that virtual input.
+6. Confirm **Software volume** appears next to the display name. Try `F11` before `F12`, and set the monitor’s own hardware volume to a comfortable ceiling.
 
-Pause playback before stopping the bridge or quitting. Direct playback can be much louder. If playback stalls or the app exits unexpectedly, select the physical output in Sound Settings before resuming.
+Pause playback before stopping the bridge, switching outputs, or quitting completely—direct playback on a fixed-volume display can be significantly louder.
 
-The virtual device controls playback gain, not the monitor’s own volume number. Some apps choose a specific output. Set them to the system default. System alerts can use a separate device.
+The virtual device adjusts playback gain in software, not the monitor’s internal volume register. Apps pinned to a specific output device bypass the system default; switch them to **System Default**. System alert sounds may route to a separate device.
 
-## Brightness
+## Display Brightness and Key Mirroring
 
-Software dimming has a 10% minimum. With FaderNest active, press ⌥⌘0 to restore the saved color tables. DDC controls are disabled for ambiguous displays with matching vendor and model IDs.
+- **Hardware brightness:** Built-in and Apple (`0x610`) displays use `DisplayServices`. External monitors use validated DDC/CI (`0x10`) when supported by the monitor, cable, and adapter.
+- **Software dimming:** Unsupported displays fall back to reversible per-display gamma-table dimming with a **10% minimum**. Press `⌥⌘0` while FaderNest is focused to restore saved color tables.
+- **Identical monitors:** If two connected displays share the same vendor and model IDs, DDC/CI controls are disabled to avoid adjusting the wrong monitor.
+- **Brightness key mirroring:** Enable mirroring in **Settings** and grant access in **System Settings → Privacy & Security → Accessibility**. Reopen FaderNest’s menu afterward. After replacing a locally ad hoc signed build, you may need to remove the old Accessibility entry and re-add the new app.
+- Click the **`ⓘ`** button on a display card to inspect why hardware brightness or monitor speaker control is unavailable.
 
-Enable mirroring in Settings and allow FaderNest under Privacy & Security → Accessibility. Reopen the controls after granting permission. After replacing a locally signed build you may need to remove its old Accessibility entry and add the new app. Use the information button for per-display limitations. Check the monitor’s DDC/CI setting and connection if software dimming is the only option.
+## Quit and Menu Bar Behavior
 
-## Recovery and removal
+Closing the window (`×` or `⌘W`), pressing `⌘Q`, clicking **Quit…**, or quitting from the **Dock icon** prompts with:
 
-If sound stops after a crash, wake or unplug, select MacBook speakers or the physical monitor in Sound. Stop other virtual mixers before reconnecting. Pause playback before switching to a fixed output. Restart FaderNest and enable HDMI again.
+- **Keep in Menu Bar:** Hides the main window and Dock icon while keeping controls and HDMI audio active. Click **Show in Dock** in the menu bar popover to bring the window back.
+- **Quit Completely:** Restores the original audio output, shuts down the aggregate bridge, and restores saved gamma tables before exiting.
+- **Cancel:** Keeps FaderNest running as-is.
 
-To remove the driver, quit completely, choose another output and use Finder → Go to Folder → `/Library/Audio/Plug-Ins/HAL/`. Move only `FaderNestAudio.driver` to Trash with administrator approval. Restart CoreAudio. Remove FaderNest.app separately.
+During macOS **logout, restart, or shutdown** (`willPowerOffNotification`), FaderNest skips the prompt and shuts down automatically.
+
+## Recovery and Removal
+
+If audio stops after a crash, sleep/wake, or cable unplug:
+
+1. Select **MacBook Speakers** or your physical display in **System Settings → Sound → Output**.
+2. Stop any other virtual audio mixers before reconnecting.
+3. Pause playback before returning to a fixed-volume output.
+4. Reopen FaderNest and enable HDMI volume again.
+
+To uninstall the optional virtual driver:
+
+1. Quit FaderNest completely and switch your system output to another device.
+2. In Finder, choose **Go → Go to Folder…** and open `/Library/Audio/Plug-Ins/HAL/`.
+3. Move only `FaderNestAudio.driver` to Trash (requires administrator approval).
+4. Restart your Mac or run `sudo killall coreaudiod`.
+5. Delete `FaderNest.app` separately.
 
 ## Updates
 
-Settings → Check for Updates sends a manual request to GitHub for the latest public release. The link opens GitHub in your browser. No software is downloaded or installed automatically.
+**Settings → Check for Updates** sends a single manual request to GitHub’s latest public release endpoint. Only standard `X.Y.Z` release tags are accepted as updates. Nothing is downloaded or installed automatically.

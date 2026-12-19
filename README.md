@@ -1,23 +1,46 @@
+<div align="center">
+
+<img src="Resources/FaderNest.png" width="128" alt="FaderNest logo">
+
 # FaderNest
 
-Control screen brightness and HDMI volume from a Mac window or the menu bar. FaderNest can give the Mac volume keys control over a fixed-volume HDMI display by adjusting sound before it reaches the monitor.
+**Screen brightness and HDMI volume from one Mac panel.**
 
-**Development preview · macOS 26+ · Apple silicon · MIT**
-No published release yet. The local builds are ad hoc signed and the driver installer requires an administrator.
+Adjust every connected display from a window or the menu bar, and use <kbd>F10</kbd>–<kbd>F12</kbd> on fixed-volume HDMI monitors by adjusting gain before sound leaves your Mac.
 
-## What works where
+[Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
 
-| Control | How it works |
-| --- | --- |
-| Display brightness | Native display controls or DDC/CI where supported. Software dimming can darken an unsupported screen. |
-| Linked displays | Move one slider to adjust all supported displays. Keyboard mirroring targets external screens. |
-| Audio | CoreAudio for adjustable outputs. Optional virtual driver for fixed stereo HDMI at 48 kHz. |
-| Monitor speakers | Independent hardware control when the monitor responds to DDC/CI volume requests. |
-| Keyboard | F1/F2 for brightness mirroring, F10–F12 for macOS mute and volume. Use Fn if your top row sends function keys. |
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111111?logo=apple)
+![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-1f2937)
+![Swift 6.3+](https://img.shields.io/badge/Swift-6.3%2B-F05138?logo=swift&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-11a08a)](LICENSE)
+![Development preview](https://img.shields.io/badge/status-development%20preview-d97706)
 
-## Build from source
+</div>
 
-Install a Swift 6.3+ toolchain and a compatible macOS SDK. The packaging script fetches a pinned copy of libASPL and builds the app and optional driver.
+---
+
+## Why
+
+macOS dims built-in screens and controls speaker volume effortlessly, but leaves most external HDMI monitors stuck with split controls and no working <kbd>F10</kbd>–<kbd>F12</kbd> volume keys. FaderNest puts brightness, monitor speaker volume, and system audio in one place—and adds an optional virtual driver so fixed-volume stereo HDMI displays respond to your volume slider and keyboard again.
+
+<sub>No published release yet. Local builds are ad hoc signed, and the optional audio driver installer requires administrator approval.</sub>
+
+## Features
+
+| | |
+|---|---|
+| **Display brightness** | Native `DisplayServices` for built-in and Apple displays, validated DDC/CI (`0x10`) for external monitors, and reversible gamma-table dimming (10% minimum) when hardware control isn't available. |
+| **Linked brightness** | Flip **Link brightness** to move every supported display together. Brightness-key mirroring targets external screens. |
+| **Audio output** | CoreAudio volume and native mute sync for adjustable devices, with per-device mute memory and stereo balance preservation. |
+| **HDMI / DP software volume** | Optional `libASPL` virtual driver and aggregate bridge for single-stream stereo **48 kHz** HDMI or DisplayPort outputs with no input channels. |
+| **Monitor speakers** | Independent hardware slider whenever an external monitor answers validated DDC/CI speaker requests (`0x62`). |
+| **Menu bar & Dock** | Lives as a normal window, a menu bar popover, or menu-bar-only (**Keep in Menu Bar** / **Show in Dock**). |
+| **Manual updates** | **Settings → Check for Updates** checks GitHub only when you click it. Nothing downloads or installs on its own. |
+
+## Quick start
+
+Needs **macOS 26+** on Apple silicon, with **Swift 6.3+** and a compatible macOS SDK.
 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git
@@ -27,15 +50,71 @@ cd FaderNest
 open FaderNest.app
 ```
 
-You can use brightness and ordinary system volume without installing a driver. For HDMI, install `.build/FaderNestAudio.pkg`, restart CoreAudio, choose the physical display in Sound, then click **Enable HDMI volume**. See [setup and recovery](docs/guide.md) before switching outputs.
+Open the app with `open` or Finder so macOS grants permissions to **FaderNest**, not your terminal. If your default Command Line Tools SDK is missing `SwiftUIMacros`, pass a matching SDK explicitly:
 
-## Everyday use
+```sh
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/test.sh
+SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/package-app.sh
+```
 
-- Open the gear for brightness steps, key mirroring and manual update checks.
-- Press ⌥⌘↑ or ⌥⌘↓ in FaderNest to adjust external brightness. Press ⌘R to refresh devices.
-- Choose **Keep in Menu Bar** to hide the Dock window while keeping audio running. **Show in Dock** brings it back.
-- Pause loud playback before **Quit Completely**. Restoring a fixed-volume output removes software attenuation.
+Brightness, monitor speaker DDC/CI, and ordinary CoreAudio volume all work without installing any driver.
+
+## HDMI audio
+
+For fixed-volume stereo **48 kHz** HDMI or DisplayPort displays:
+
+1. In **Audio MIDI Setup**, make sure the physical monitor output is **stereo, 48,000 Hz** (one output stream, no input streams).
+2. Install `.build/FaderNestAudio.pkg` (administrator approval required), then restart your Mac or run `sudo killall coreaudiod`.
+3. In **System Settings → Sound → Output**, pick the **physical monitor** (do not select *FaderNest HDMI* manually).
+4. Open FaderNest, click **Enable HDMI volume**, and allow **Microphone** access for the virtual input.
+5. Wait for **Software volume** to appear beside the display name. Try <kbd>F11</kbd> before <kbd>F12</kbd>.
+
+See [setup, recovery, and removal](docs/guide.md) before switching outputs or uninstalling the driver.
+
+## Permissions
+
+| Permission | What it is for | Required |
+|---|---|---|
+| **Microphone** | Reads the virtual *FaderNest HDMI* stereo input so system sound can be forwarded to your monitor | Only for HDMI software volume |
+| **Accessibility** | Mirrors <kbd>F1</kbd> / <kbd>F2</kbd> brightness keys to supported external displays | No (you can still use sliders and <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd>/<kbd>↓</kbd>) |
+
+FaderNest never records audio to disk. Because ad hoc signing changes on each rebuild, you may need to remove and re-add an old Accessibility entry after rebuilding.
+
+## Using it
+
+| Key | Does |
+|---|---|
+| <kbd>F1</kbd> / <kbd>F2</kbd> | Mirror brightness to supported external displays (needs Accessibility) |
+| <kbd>F10</kbd> / <kbd>F11</kbd> / <kbd>F12</kbd> | Mute and volume (controls HDMI software volume when active) |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↓</kbd> | Adjust external brightness while FaderNest is focused |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>0</kbd> | Reset software dimming and restore saved display color tables |
+| <kbd>⌘</kbd><kbd>R</kbd> | Refresh displays and audio devices |
+| <kbd>⌘</kbd><kbd>W</kbd> / <kbd>⌘</kbd><kbd>Q</kbd> | Open **Keep in Menu Bar / Quit Completely / Cancel** |
+
+<sub>Use <kbd>Fn</kbd> if your top row sends standard function keys.</sub>
+
+- **Settings (<kbd>⚙️</kbd>):** Brightness step (`1%`–`10%`), link brightness, key mirroring, and manual update checks.
+- **Details (<kbd>ⓘ</kbd>):** Shows why hardware brightness or monitor speaker volume is unavailable on a display.
+- **Quit behavior:** Closing the window (`×` or <kbd>⌘</kbd><kbd>W</kbd>), <kbd>⌘</kbd><kbd>Q</kbd>, **Quit…**, or Dock **Quit** asks whether to **Keep in Menu Bar**, **Quit Completely**, or **Cancel**. macOS logout, restart, and shutdown skip the prompt and restore your output automatically.
+
+## Safety and recovery
+
+- **Pause before quitting or stopping.** Returning to a fixed-volume HDMI output removes software attenuation, so direct playback can be louder.
+- **10% dimming floor.** Software dimming never blacks out a screen, and saved color tables are restored on quit or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>0</kbd>.
+- **Identical monitors protected.** Two displays with the same vendor and model IDs have DDC/CI disabled so FaderNest never edits the wrong monitor.
+- **Watchdog recovery.** If HDMI playback stalls or the display disconnects, the bridge stops and attempts to restore your physical output.
+- **Easy removal.** Quit completely, switch outputs, trash only `/Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver`, restart CoreAudio, and delete `FaderNest.app`.
 
 ## Project
 
-[Setup, permissions and troubleshooting](docs/guide.md) · [Architecture and release checks](docs/development.md) · [MIT license](LICENSE) · [Dependencies](THIRD_PARTY_NOTICES.md)
+```text
+Sources/FaderNest/     SwiftUI UI, ControlModel, CoreAudio, DDC/CI, media keys
+Sources/AudioBridge/   Private aggregate device & real-time IOProc
+Driver/                CoreAudio HAL virtual device (libASPL) + FrameRing.hpp
+Tests/                 Swift unit tests + standalone C++ FrameRing test
+Resources/             Info.plist, hardened-runtime entitlements, app icon
+scripts/               test.sh, build-driver.sh, build-icon.sh, package-app.sh
+docs/                  Setup guide and architecture/release checklist
+```
+
+[Setup, permissions and recovery](docs/guide.md) · [Architecture and release checks](docs/development.md) · [Dependencies](THIRD_PARTY_NOTICES.md) · [MIT license](LICENSE)

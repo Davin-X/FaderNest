@@ -55,6 +55,8 @@ private struct WindowHook: NSViewRepresentable {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     let controls = ControlModel()
     private var quitting = false
+    private var askingExit = false
+    private var poweringOff = false
     weak var mainWindow: NSWindow? {
         didSet {
             mainWindow?.standardWindowButton(.closeButton)?.target = self
@@ -64,8 +66,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var closeMonitor: Any?
     @objc func requestExit() { controls.requestExit() }
+    @objc private func handlePowerOff() { poweringOff = true }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handlePowerOff),
+            name: NSWorkspace.willPowerOffNotification,
+            object: nil
+        )
         closeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let mainWindow = self.mainWindow, event.window === mainWindow,
                   isMainCloseShortcut(event.charactersIgnoringModifiers, flags: event.modifierFlags) else { return event }
@@ -84,6 +93,13 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !quitting else { return .terminateLater }
+        if !poweringOff {
+            guard !askingExit else { return .terminateCancel }
+            askingExit = true
+            let shouldQuit = controls.promptExit()
+            askingExit = false
+            if !shouldQuit { return .terminateCancel }
+        }
         quitting = true
         Task {
             await controls.shutdown()
@@ -95,6 +111,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension ControlModel {
     func requestExit() {
+        NSApp.terminate(nil)
+    }
+
+    fileprivate func promptExit() -> Bool {
         let alert = NSAlert()
         alert.messageText = "Keep FaderNest running?"
         alert.informativeText = "Keep your controls and HDMI audio active in the menu bar, or quit and restore the original output. Direct playback may be louder."
@@ -102,15 +122,15 @@ extension ControlModel {
         alert.addButton(withTitle: "Quit Completely")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         NSApp.activate(ignoringOtherApps: true)
-        let choice = alert.runModal()
-        switch choice {
+        switch alert.runModal() {
         case .alertFirstButtonReturn:
             NSApp.windows.filter { $0.canBecomeMain }.forEach { $0.orderOut(nil) }
             NSApp.setActivationPolicy(.accessory)
+            return false
         case .alertSecondButtonReturn:
-            NSApp.terminate(nil)
+            return true
         default:
-            break
+            return false
         }
     }
 }

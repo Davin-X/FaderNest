@@ -1,30 +1,54 @@
-# Development and release checks
+# Development and Release Checks
 
-## Components
+## Architecture
 
-- SwiftUI shares one ControlModel between the main window, Settings and the menu bar. CoreAudio listeners coalesce output and volume changes over 30 ms. Display writes are delayed 120 ms and superseded when a new value arrives.
-- DisplayHardwareController serializes hardware requests. MacBrightnessKit handles backlight control. The separate speaker controller matches EDID and validates VCP 0x62 responses. Identical monitors with matching vendor and product IDs remain ambiguous.
-- Driver/Driver.cpp uses libASPL to expose stereo output, volume, mute and a loopback input. The physical format is signed 16-bit PCM at 48 kHz. A timestamped ring delays delivery by 4096 frames (about 85 ms) before device buffering.
-- Sources/AudioBridge creates a private aggregate with the HDMI device as clock source and drift compensation on the virtual device. Only the first output receives the loopback input. The bridge waits for matching stereo buffers before changing the default output.
-- The system input permission covers audio input. The app uses the virtual input for playback and has no audio file writer. Update checks contact GitHub only on request.
+- **UI & state (`Sources/FaderNest/ControlModel.swift`, `ControlPanel.swift`, `Preferences.swift`, `FaderNestApp.swift`):** SwiftUI shares a single `@MainActor` `ControlModel` across the main window, Settings, and menu bar popover. CoreAudio property notifications (`defaultOutputDevice`, `volumeScalar`, `mute`) coalesce over 30 ms. Display slider writes debounce over 120 ms and use `DebounceRevision` tokens so stale async results never overwrite newer drags.
+- **Display control (`DisplayHardwareController.swift`, `DDCMonitorVolumeController.swift`):** A dedicated serial `DispatchSerialQueue` actor owns hardware I/O. `MacBrightnessKit` provides main-thread display discovery (`allDisplays()`) and native `DisplayServices` control for built-in and Apple (`0x610`) displays. `DDCMonitorController` handles both external DDC/CI brightness (`0x10`) and speaker volume (`0x62`), matching monitors via 12-byte I2C EDID reads, rejecting ambiguous duplicate vendor/model pairs, caching `IOAVService` handles per display, and validating request/reply checksums (`DDCVolumeRequest`, `DDCVolumeReply`). Software dimming snapshots and scales each display’s `GammaTable` rather than resetting global ColorSync settings.
+- **CoreAudio output (`AudioOutputControl.swift`):** Reads, observes, and writes `kAudioDevicePropertyVolumeScalar` across writable elements and native `kAudioDevicePropertyMute`, preserving stereo channel ratios and per-device `MuteMemory`.
+- **Virtual HDMI driver (`Driver/Driver.cpp`, `Driver/FrameRing.hpp`):** Uses pinned `libASPL` to expose a stereo 48 kHz signed 16-bit PCM output with volume/mute controls and a loopback input (`com.fadernest.hdmi`). `FrameRing` is a lock-free epoch-tagged ring buffer delaying frames by 4,096 samples (~85 ms at 48 kHz) so gaps never replay stale audio.
+- **Audio bridge (`Sources/AudioBridge/AudioBridge.m`, `PlaybackBridge` actor):** A serial executor owns all lifecycle calls (`FNStart`, `FNStop`, `FNHealthy`). `FNCompatible` requires HDMI or DisplayPort transport, 48 kHz float stereo, exactly one output stream, and zero input streams. `FNStart` creates a private aggregate device with the physical display as clock source and drift compensation on the virtual device, waits for healthy stereo callbacks, and then routes default output to the virtual device. A 2-second watchdog tears down the bridge and attempts restoration if playback stalls or the device disappears.
+- **Quit lifecycle (`FaderNestApp.swift`):** All user quit/close triggers (`×`, `⌘W`, `⌘Q`, **Quit…**, Dock Quit) route through `applicationShouldTerminate` with a re-entrancy guard. `NSWorkspace.willPowerOffNotification` bypasses the prompt during macOS logout, restart, or shutdown.
+- **Privacy & network:** `Resources/FaderNest.entitlements` grants `com.apple.security.device.audio-input` under hardened runtime. The virtual input is used purely for real-time playback forwarding (no file recording). GitHub is contacted only when the user clicks **Check for Updates**.
 
-## Reproducing a build
+## Building and Testing
 
-Use the package manifest and Package.resolved. Run `./scripts/test.sh` and `./scripts/package-app.sh` from the checkout root. The script builds for the host architecture. If the installed SDK and compiler disagree, set SDKROOT to a compatible installed macOS SDK. The packaging script pins libASPL by commit and includes its licenses in the driver.
+Run tests and build artifacts from the repository root:
 
-## Before distribution
+```sh
+./scripts/test.sh
+./scripts/package-app.sh
+```
 
-- Run unit tests, check the packaged plist and verify app and driver signatures. Inspect the package payload and the driver factory symbol.
-- Install on a clean Mac and verify permission denial, permission recovery, HDMI selection, mute, volume, and default-device restoration. Confirm the actual sound at the monitor.
-- Test close, Cancel, Keep in Menu Bar, Show in Dock, and Quit Completely while playing audio. Check hot unplug, sleep, wake, and forced exit. A crash may require manually reselecting an output.
-- Check a second monitor, identical displays, DDC/CI off, software dimming and color restoration. Review use of private IOAVService APIs on each supported OS.
-- Replace development signatures with stable Developer ID Application signing, sign the installer with Developer ID Installer, notarize and staple. Verify Gatekeeper acceptance on a separate Mac. Local ad hoc signing can invalidate privacy approvals between builds.
-- Confirm version/build numbers, dependency notices and release notes. No build or test command publishes a release.
+- `./scripts/test.sh` runs `swift test` (`Tests/FaderNestTests/ControlStateTests.swift`) and compiles/runs the standalone C++ ring-buffer test (`Tests/FrameRingTests.cpp`).
+- `./scripts/build-driver.sh` clones `libASPL` at the pinned commit `633e0f70203edd87d320fc5a3cae901e1363aac5`, verifies `HEAD`, bundles its license files, builds `.build/FaderNestAudio.driver`, and signs it with hardened runtime.
+- `./scripts/package-app.sh` builds the driver package (`.build/FaderNestAudio.pkg`), compiles `FaderNest` in release mode, generates `FaderNest.icns` from `Resources/FaderNest.png`, signs `FaderNest.app` with `Resources/FaderNest.entitlements` and hardened runtime, runs `codesign --verify --strict`, and asserts `com.apple.security.device.audio-input` is `true` in the signed entitlements.
+- If the active Command Line Tools SDK disagrees with the installed compiler (e.g., missing `SwiftUIMacros`), pass `SDKROOT`:
+  ```sh
+  SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/test.sh
+  SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/package-app.sh
+  ```
 
-## Local verification
+### Signing for distribution
 
-The test script runs Swift tests and a standalone C++ test of the driver's frame ring. The ring delays playback by 4,096 frames (about 85 ms at 48 kHz). Measure end-to-end latency and dropouts on hardware before tuning that delay.
+Packaging defaults to ad hoc signing (`-`) and an unsigned `.pkg`. For signed builds, set both identities:
 
-Packaging defaults to ad hoc signatures and an unsigned installer. Set APP_SIGN_IDENTITY and INSTALLER_SIGN_IDENTITY to the respective Developer ID Application and Installer identities for signed builds. Packaging does not submit for notarization or publish a release.
+```sh
+export APP_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+export INSTALLER_SIGN_IDENTITY="Developer ID Installer: Your Name (TEAMID)"
+./scripts/package-app.sh
+```
 
-Before distribution, test denying the microphone prompt and changing outputs during the prompt. Verify F10 through F12 in both windows and menu bar mode. Exercise unplug, sleep, format changes and 30 minutes of playback. Check that switching outputs manually is respected. Verify both close choices, logout without an alert, and VoiceOver navigation with three displays.
+Packaging does not notarize, staple, or publish releases.
+
+## Pre-Release Verification Checklist
+
+- [ ] `./scripts/test.sh` passes (`swift test` and `FrameRingTests.cpp`).
+- [ ] `FaderNest.app` and `FaderNestAudio.driver` pass `codesign --verify --strict`; inspect `.build/FaderNestAudio.pkg` payload and the `FaderNestFactory` symbol.
+- [ ] Clean Mac install: verify Microphone denial/recovery, Accessibility prompt, HDMI selection, `F10`–`F12` mute/volume in both window and menu bar modes, and physical audio output.
+- [ ] Change outputs while the Microphone prompt is open and verify a clear error message.
+- [ ] Exercise hot unplug, sleep/wake, sample-rate/format changes, manual output switching, and 30 minutes of continuous playback.
+- [ ] Verify all exit paths: `×`, `⌘W` (with and without Caps Lock), `⌘Q`, **Quit…**, Dock Quit, **Keep in Menu Bar**, **Show in Dock**, **Cancel**, **Quit Completely**, and macOS logout without a modal alert.
+- [ ] Test multi-display setups: identical vendor/model displays, DDC/CI disabled, software dimming minimum (10%), `⌥⌘0` color-table restore, and VoiceOver navigation across three displays.
+- [ ] Measure end-to-end latency and dropout behavior before tuning `FrameRing`'s 4,096-frame delay (~85 ms).
+- [ ] Replace ad hoc signing with Developer ID Application + Installer signing, notarize, staple, and confirm Gatekeeper acceptance on a separate Mac.
+- [ ] Confirm version/build numbers in `Resources/Info.plist`, `Driver/Info.plist`, `THIRD_PARTY_NOTICES.md`, and release notes.
