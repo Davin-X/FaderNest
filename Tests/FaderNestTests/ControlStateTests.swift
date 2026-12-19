@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import FaderNest
 
@@ -59,4 +60,84 @@ import Testing
     #expect(DDCVolumeRequest.get(0x62) == [0x82, 0x01, 0x62, 0xDE])
     #expect(DDCVolumeRequest.get(0x10) == [0x82, 0x01, 0x10, 0xAC])
     #expect(DDCVolumeRequest.set(0x0123) == [0x84, 0x03, 0x62, 0x01, 0x23, 0xF8])
+}
+
+@Test func stereoScalingKeepsBalanceAndHandlesSilence() {
+    #expect(ControlValuePolicy.scaledLevels([0.25, 0.5], target: 1) == [0.5, 1])
+    #expect(ControlValuePolicy.scaledLevels([1, 0], target: 0.5) == [0.5, 0])
+    #expect(ControlValuePolicy.scaledLevels([0, 0], target: 0.25) == [0.25, 0.25])
+    #expect(ControlValuePolicy.scaledLevels([0.9], target: 0) == [0])
+}
+
+@Test func muteDecisionsRespectNativeStateAndZeroVolume() {
+    #expect(MuteAction.decide(volume: 0.4, nativeMute: true) == .native(false))
+    #expect(MuteAction.decide(volume: 0.4, nativeMute: false) == .native(true))
+    #expect(MuteAction.decide(volume: 0.4, nativeMute: nil) == .silence)
+    for state in [true, false, nil] {
+        #expect(MuteAction.decide(volume: 0, nativeMute: state) == .restore)
+    }
+}
+
+@Test func refreshPreservesOnlyPendingOrNewerEdits() {
+    let fresh = DisplayControl(id: 1, name: "Display", isBuiltIn: false,
+        brightness: 0.8, brightnessMode: .hardware, speakerVolume: 0.6)
+    var edit = fresh
+    edit.brightness = 0.2
+    edit.brightnessMode = .software
+    edit.speakerVolume = nil
+    edit.speakerWriteFailed = true
+    edit.speakerVolumeMessage = "Retry"
+    let unchanged = RefreshEdit(pending: false, start: 2, current: 2)
+    let pending = RefreshEdit(pending: true, start: 2, current: 2)
+    let newer = RefreshEdit(pending: false, start: nil, current: 1)
+    let drag = fresh.merging(edit, brightness: pending, speaker: unchanged)
+    #expect(drag.brightness == 0.2 && drag.brightnessMode == .software)
+    #expect(drag.speakerVolume == 0.6 && !drag.speakerWriteFailed)
+    let failed = fresh.merging(edit, brightness: unchanged, speaker: newer)
+    #expect(failed.brightness == 0.8 && failed.brightnessMode == .hardware)
+    #expect(failed.speakerVolume == nil && failed.speakerWriteFailed && failed.speakerVolumeMessage == "Retry")
+}
+
+@Test func ddcFailuresAreIndependent() {
+    var limits = DDCMonitorController.Limits()
+    limits[1, .speaker] = 75
+    limits[1, .brightness] = 100
+    limits[2, .brightness] = 200
+    limits[1, .brightness] = nil
+    #expect(limits[1, .brightness] == nil && limits[1, .speaker] == 75)
+    #expect(limits[2, .brightness] == 200)
+    limits[1, .brightness] = 50
+    limits[1, .speaker] = nil
+    #expect(limits[1, .brightness] == 50)
+}
+
+@Test func closeShortcutIgnoresCapsLockOnly() {
+    #expect(isMainCloseShortcut("w", flags: .command))
+    #expect(isMainCloseShortcut("W", flags: [.command, .capsLock]))
+    #expect(!isMainCloseShortcut("w", flags: .capsLock))
+    #expect(!isMainCloseShortcut("q", flags: .command))
+    for other in [NSEvent.ModifierFlags.shift, .option, .control] {
+        #expect(!isMainCloseShortcut("W", flags: [.command, other]))
+    }
+}
+
+@MainActor @Test func displayListFitsOnFirstLayout() {
+    for height: CGFloat in [120, 222, 360, 590] {
+        let host = NSHostingView(rootView: DisplayList {
+            Color.clear.frame(width: 300, height: height)
+        }.frame(width: 300))
+        #expect(host.fittingSize.height == min(height, 360))
+    }
+}
+
+@Test func undimmedDisplayDoesNotCreateARestorePoint() async {
+    // No discovery, so there are no native or DDC targets. Only exercise the 100% fallback.
+    let hardware = DisplayHardwareController()
+    let id = CGMainDisplayID()
+    guard CGDisplayIsOnline(id) != 0 else { return }
+    let full = await hardware.setBrightness(1, displayID: id, resetOnly: false)
+    #expect(full.mode == .software && full.value == 1)
+    #expect(full.message == "Software dimming at 100% leaves the backlight unchanged.")
+    let reset = await hardware.setBrightness(1, displayID: id, resetOnly: true)
+    #expect(reset.message == "Software dimming is already off.")
 }

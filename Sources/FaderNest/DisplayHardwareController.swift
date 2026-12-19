@@ -64,11 +64,7 @@ actor DisplayHardwareController {
         guard !Task.isCancelled, CGDisplayIsOnline(displayID) != 0 else {
             return BrightnessUpdate(value: value, mode: .unavailable, message: "Display disconnected.")
         }
-        if resetOnly {
-            let restored = restore(displayID)
-            return BrightnessUpdate(value: fallback.level(for: displayID) ?? 1, mode: .software,
-                message: restored ? "Original colors restored." : "Could not restore original colors.")
-        }
+        if resetOnly { return finishDimming(displayID, resetOnly: true) }
         let success: Bool
         if native.contains(displayID) {
             success = (try? brightness.setBrightness(displayID: displayID, value: Float(value))) != nil
@@ -79,9 +75,7 @@ actor DisplayHardwareController {
             return BrightnessUpdate(value: value, mode: .hardware, message: nil)
         }
         let value = max(0.1, ControlValuePolicy.clamp(value))
-        if value == 1 && originals[displayID] != nil && restore(displayID) {
-            return BrightnessUpdate(value: 1, mode: .software, message: "Original colors restored.")
-        }
+        if value == 1 { return finishDimming(displayID, resetOnly: false) }
         if let table = originals[displayID] ?? GammaTable(displayID), table.apply(value, to: displayID) {
             originals[displayID] = table
             fallback.recordSoftwareLevel(value, for: displayID)
@@ -92,6 +86,17 @@ actor DisplayHardwareController {
             )
         }
         return BrightnessUpdate(value: fallback.level(for: displayID) ?? 1, mode: .unavailable, message: "This display rejected hardware and software brightness control.")
+    }
+
+    private func finishDimming(_ id: CGDirectDisplayID, resetOnly: Bool) -> BrightnessUpdate {
+        guard originals[id] != nil else {
+            return BrightnessUpdate(value: 1, mode: .software, message: resetOnly
+                ? "Software dimming is already off."
+                : "Software dimming at 100% leaves the backlight unchanged.")
+        }
+        let restored = restore(id)
+        return BrightnessUpdate(value: fallback.level(for: id) ?? 1, mode: .software,
+            message: restored ? "Original colors restored." : "Could not restore original colors.")
     }
 
     func setSpeakerVolume(_ value: Double, displayID: CGDirectDisplayID) -> Bool {

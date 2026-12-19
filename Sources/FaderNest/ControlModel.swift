@@ -101,6 +101,7 @@ final class ControlModel: ObservableObject {
             alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Stop")
+            NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertSecondButtonReturn else { return }
             stopBridge()
             return
@@ -211,18 +212,12 @@ final class ControlModel: ObservableObject {
             }
             displays = detected.map { info in
                 guard let edit = displays.first(where: { $0.id == info.id }) else { return info }
-                var merged = info
-                if pendingBrightness[info.id] != nil || brightnessAtStart[info.id]?.current != brightnessRevisions[info.id]?.current {
-                    merged.brightness = edit.brightness
-                    merged.brightnessMode = edit.brightnessMode
-                    merged.brightnessMessage = edit.brightnessMessage
-                }
-                if pendingSpeakerVolume[info.id] != nil || speakerAtStart[info.id]?.current != speakerRevisions[info.id]?.current {
-                    merged.speakerVolume = edit.speakerVolume
-                    merged.speakerVolumeMessage = edit.speakerVolumeMessage
-                    merged.speakerWriteFailed = edit.speakerWriteFailed
-                }
-                return merged
+                let id = info.id
+                return info.merging(edit,
+                    brightness: RefreshEdit(pending: pendingBrightness[id] != nil,
+                        start: brightnessAtStart[id]?.current, current: brightnessRevisions[id]?.current),
+                    speaker: RefreshEdit(pending: pendingSpeakerVolume[id] != nil,
+                        start: speakerAtStart[id]?.current, current: speakerRevisions[id]?.current))
             }
         }
     }
@@ -379,17 +374,18 @@ final class ControlModel: ObservableObject {
 
     func toggleMute() {
         guard canControlOutput, let device = observation?.device else { return }
-        if outputVolume > 0, let nativeMute {
-            if AudioOutputControl.setMute(!nativeMute, device: device) {
+        switch MuteAction.decide(volume: outputVolume, nativeMute: nativeMute) {
+        case .native(let mute):
+            if AudioOutputControl.setMute(mute, device: device) {
                 refreshAudio()
-            } else if nativeMute {
-                audioMessage = "This device could not be unmuted. Check Sound Settings."
-            } else {
+            } else if mute {
                 setOutputVolume(0)
+            } else {
+                audioMessage = "This device could not be unmuted. Check Sound Settings."
             }
-        } else if outputVolume > 0 {
+        case .silence:
             setOutputVolume(0)
-        } else {
+        case .restore:
             setOutputVolume(remembered[outputUID, default: MuteMemory()].restoreVolume)
         }
     }

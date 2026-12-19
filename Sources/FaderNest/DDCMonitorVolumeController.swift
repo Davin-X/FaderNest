@@ -11,7 +11,14 @@ final class DDCMonitorController {
 
     enum Feature: UInt8 { case brightness = 0x10, speaker = 0x62 }
     private var services: [CGDirectDisplayID: ServiceRef] = [:]
-    private var maximumByDisplay: [CGDirectDisplayID: [Feature: UInt16]] = [:]
+    struct Limits {
+        private var values: [CGDirectDisplayID: [Feature: UInt16]] = [:]
+        subscript(_ id: CGDirectDisplayID, _ feature: Feature) -> UInt16? {
+            get { values[id]?[feature] }
+            set { values[id, default: [:]][feature] = newValue }
+        }
+    }
+    private var limits = Limits()
     nonisolated(unsafe) private static let handle: UnsafeMutableRawPointer? = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY)
     private static let create: CreateFn? = {
         guard let handle, let symbol = dlsym(handle, "IOAVServiceCreateWithService") else { return nil }
@@ -29,7 +36,7 @@ final class DDCMonitorController {
     // Confined to DisplayHardwareController's serial executor.
     func invalidate() {
         services.removeAll()
-        maximumByDisplay.removeAll()
+        limits = Limits()
     }
 
     func readLevel(_ feature: Feature, displayID: CGDirectDisplayID) -> Double? {
@@ -37,13 +44,13 @@ final class DDCMonitorController {
               let service = services[displayID] ?? service(for: displayID) else { return nil }
         services[displayID] = service
         guard let reply = readFeature(service: service, feature: feature.rawValue) else { return nil }
-        maximumByDisplay[displayID, default: [:]][feature] = reply.maximum
+        limits[displayID, feature] = reply.maximum
         return Double(reply.current) / Double(reply.maximum)
     }
 
     func writeLevel(_ feature: Feature, displayID: CGDirectDisplayID, normalizedValue: Float) -> Bool {
         guard !Task.isCancelled, CGDisplayIsOnline(displayID) != 0,
-              let maximum = maximumByDisplay[displayID]?[feature],
+              let maximum = limits[displayID, feature],
               let service = services[displayID], let write = Self.write else { return false }
         let value = UInt16((min(1, max(0, normalizedValue)) * Float(maximum)).rounded())
         var packet = DDCVolumeRequest.set(value, feature: feature.rawValue)
@@ -59,8 +66,7 @@ final class DDCMonitorController {
             usleep(20_000)
         }
         if result != KERN_SUCCESS {
-            services[displayID] = nil
-            maximumByDisplay[displayID] = nil
+            limits[displayID, feature] = nil
         }
         return result == KERN_SUCCESS
     }

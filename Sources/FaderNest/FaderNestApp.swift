@@ -68,8 +68,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         closeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let mainWindow = self.mainWindow, event.window === mainWindow,
-                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                  event.charactersIgnoringModifiers == "w" else { return event }
+                  isMainCloseShortcut(event.charactersIgnoringModifiers, flags: event.modifierFlags) else { return event }
             self.requestExit()
             return nil
         }
@@ -102,6 +101,7 @@ extension ControlModel {
         alert.addButton(withTitle: "Keep in Menu Bar")
         alert.addButton(withTitle: "Quit Completely")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        NSApp.activate(ignoringOtherApps: true)
         let choice = alert.runModal()
         switch choice {
         case .alertFirstButtonReturn:
@@ -113,4 +113,8 @@ extension ControlModel {
             break
         }
     }
+}
+
+func isMainCloseShortcut(_ key: String?, flags: NSEvent.ModifierFlags) -> Bool {
+    flags.intersection([.command, .option, .control, .shift]) == .command && key?.lowercased() == "w"
 }

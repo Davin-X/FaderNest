@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ControlPanel: View {
     @ObservedObject var controls: ControlModel
-    @State private var displayHeight: CGFloat = 300
+    @State private var expandedDisplays: Set<CGDirectDisplayID> = []
     var inMenu = false
     @Environment(\.openWindow) private var openWindow
 
@@ -13,14 +13,7 @@ struct ControlPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             audioSection
-            ScrollView {
-                brightnessSection
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                        displayHeight = min(360, ceil($0))
-                    }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: displayHeight)
+            DisplayList { brightnessSection }
             keyboardFooter
         }
         .padding(16)
@@ -75,7 +68,13 @@ struct ControlPanel: View {
                 emptyState("No displays detected", detail: "Connect a display, then refresh.", icon: "display")
             } else {
                 ForEach(controls.displays) { display in
-                    DisplayCard(display: display, controls: controls)
+                    DisplayCard(showDetails: Binding(
+                        get: { expandedDisplays.contains(display.id) },
+                        set: { expanded in
+                            if expanded { expandedDisplays.insert(display.id) }
+                            else { expandedDisplays.remove(display.id) }
+                        }
+                    ), display: display, controls: controls)
                 }
             }
         }
@@ -192,7 +191,7 @@ struct ControlPanel: View {
 }
 
 private struct DisplayCard: View {
-    @State private var showDetails = false
+    @Binding var showDetails: Bool
     let display: DisplayControl
     @ObservedObject var controls: ControlModel
 
@@ -287,4 +286,17 @@ private struct DisplayCard: View {
         )
     }
 
+}
+
+struct DisplayList<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content().fixedSize(horizontal: false, vertical: true)
+            ScrollView { content() }.frame(height: 360)
+        }
+        .frame(maxHeight: 360)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 }

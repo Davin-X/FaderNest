@@ -51,10 +51,10 @@ enum AudioOutputControl {
         guard !elements.isEmpty else { return false }
         let levels = elements.compactMap { readVolume(device, elements: [$0]) }
         guard levels.count == elements.count else { return false }
-        let peak = levels.max() ?? 0
+        let scaled = ControlValuePolicy.scaledLevels(levels, target: clamped)
         for (index, element) in elements.enumerated() {
             var address = volumeAddress(element)
-            var scalar = peak > 0 ? clamped * (levels[index] / peak) : clamped
+            var scalar = scaled[index]
             guard AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float>.size), &scalar) == noErr else { return false }
         }
         return clamped == 0 || muteState(device) != true || setMute(false, device: device)
