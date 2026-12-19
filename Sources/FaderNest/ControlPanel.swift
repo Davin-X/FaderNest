@@ -83,9 +83,12 @@ struct ControlPanel: View {
     private var audioSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(controls.bridging ? controls.destination : controls.outputName,
-                      systemImage: "hifispeaker.fill")
-                    .font(.headline).lineLimit(1)
+                Label {
+                    Text(controls.bridging ? controls.destination : controls.outputName)
+                } icon: {
+                    Image(systemName: "hifispeaker.fill").foregroundStyle(.teal)
+                }
+                .font(.headline).lineLimit(1)
                 Spacer()
                 if controls.bridging {
                     Menu {
@@ -93,6 +96,7 @@ struct ControlPanel: View {
                     } label: {
                         Label("Software volume", systemImage: "checkmark.circle.fill")
                             .font(.caption.weight(.medium))
+                            .foregroundStyle(.teal)
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -106,9 +110,10 @@ struct ControlPanel: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(controls.muted ? "Unmute" : "Mute")
-                    Slider(value: Binding(get: { controls.outputVolume },
-                                          set: { controls.setOutputVolume($0) }), in: 0...1)
-                        .tint(.teal)
+                    FaderSlider(value: Binding(get: { controls.outputVolume },
+                                               set: { controls.setOutputVolume($0) }),
+                                tint: .teal,
+                                knobSize: 18)
                         .accessibilityLabel("Output volume")
                     Text(controls.nativeMute == true ? "Muted" : "\(ControlValuePolicy.percentage(controls.outputVolume))%")
                         .monospacedDigit().frame(width: 52, alignment: .trailing)
@@ -141,7 +146,11 @@ struct ControlPanel: View {
             }
         }
         .padding(13)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .background(.quaternary.opacity(0.36), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
+        }
     }
 
     private var keyboardFooter: some View {
@@ -158,27 +167,34 @@ struct ControlPanel: View {
                 Button("Quit…") { controls.requestExit() }
                     .controlSize(.small)
             }
-            if inMenu {
-                Button("Show in Dock") {
-                    NSApp.setActivationPolicy(.regular)
-                    if let window = NSApp.windows.first(where: { $0.title == "FaderNest" && $0.canBecomeMain }) {
-                        window.makeKeyAndOrderFront(nil)
-                    } else {
-                        openWindow(id: "main")
+            if inMenu || (controls.mirrorKeys && !controls.isKeyMirroringEnabled) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if controls.mirrorKeys && !controls.isKeyMirroringEnabled {
+                        Text(controls.keyMessage).font(.caption).foregroundStyle(.secondary)
                     }
-                    NSApp.activate(ignoringOtherApps: true)
+                    Spacer(minLength: 4)
+                    if inMenu {
+                        Button("Show in Dock") {
+                            NSApp.setActivationPolicy(.regular)
+                            if let window = NSApp.windows.first(where: { $0.title == "FaderNest" && $0.canBecomeMain }) {
+                                window.makeKeyAndOrderFront(nil)
+                            } else {
+                                openWindow(id: "main")
+                            }
+                            NSApp.activate(ignoringOtherApps: true)
+                        }
+                        .font(.caption.weight(.medium))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.teal)
+                    }
                 }
-                .buttonStyle(.borderless)
-            }
-            if controls.mirrorKeys && !controls.isKeyMirroringEnabled {
-                Text(controls.keyMessage).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
     private func emptyState(_ title: String, detail: String, icon: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 20)).foregroundStyle(.tertiary).frame(width: 32)
+            Image(systemName: icon).font(.system(size: 20)).foregroundStyle(.secondary).frame(width: 32)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 12, weight: .medium))
                 Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -200,7 +216,7 @@ private struct DisplayCard: View {
             HStack(spacing: 8) {
                 Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.orange)
                 Text(display.name)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
@@ -218,16 +234,14 @@ private struct DisplayCard: View {
             HStack(spacing: 7) {
                 Image(systemName: "sun.max")
                     .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.65))
                     .frame(width: 16)
-                Slider(value: brightnessBinding, in: 0...1)
-                    .controlSize(.small)
-                    .tint(.orange)
+                FaderSlider(value: brightnessBinding, tint: .orange, knobSize: 15)
                     .accessibilityLabel("\(display.name) brightness")
                     .disabled(!display.brightnessSupported)
                 Text(display.brightnessSupported ? "\(ControlValuePolicy.percentage(display.brightness))%" : "N/A")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(display.brightnessSupported ? .secondary : .tertiary)
+                    .foregroundStyle(display.brightnessSupported ? AnyShapeStyle(.primary.opacity(0.75)) : AnyShapeStyle(.secondary))
                     .frame(width: 34, alignment: .trailing)
             }
             if showDetails || !display.brightnessSupported, let message = display.brightnessMessage {
@@ -240,15 +254,13 @@ private struct DisplayCard: View {
                 HStack(spacing: 7) {
                     Image(systemName: "speaker.wave.2")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.65))
                         .frame(width: 16)
-                    Slider(value: speakerBinding, in: 0...1)
-                        .controlSize(.small)
-                        .tint(.teal)
+                    FaderSlider(value: speakerBinding, tint: .teal, knobSize: 15)
                         .accessibilityLabel("\(display.name) speaker volume")
                     Text("\(ControlValuePolicy.percentage(volume))%")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.75))
                         .frame(width: 34, alignment: .trailing)
                 }
             } else if showDetails || display.speakerWriteFailed, let message = display.speakerVolumeMessage {
@@ -268,7 +280,7 @@ private struct DisplayCard: View {
         .background(.quaternary.opacity(0.36), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.09), lineWidth: 1)
         }
     }
 
@@ -286,6 +298,56 @@ private struct DisplayCard: View {
         )
     }
 
+}
+
+private struct FaderSlider: View {
+    @Binding var value: Double
+    let tint: Color
+    var knobSize: CGFloat = 16
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width - knobSize, 1)
+            let clamped = ControlValuePolicy.clamp(value)
+            let fillWidth = width * clamped + knobSize / 2
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.15))
+                    .frame(height: 5)
+                Capsule()
+                    .fill(tint)
+                    .frame(width: max(fillWidth, 5), height: 5)
+                Circle()
+                    .fill(.white)
+                    .frame(width: knobSize, height: knobSize)
+                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .overlay(Circle().strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+                    .offset(x: width * clamped)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        guard isEnabled else { return }
+                        value = ControlValuePolicy.clamp((drag.location.x - knobSize / 2) / width)
+                    }
+            )
+        }
+        .frame(height: knobSize)
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue("\(ControlValuePolicy.percentage(ControlValuePolicy.clamp(value)))%")
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            switch direction {
+            case .increment: value = ControlValuePolicy.clamp(value + 0.05)
+            case .decrement: value = ControlValuePolicy.clamp(value - 0.05)
+            @unknown default: break
+            }
+        }
+    }
 }
 
 struct DisplayList<Content: View>: View {

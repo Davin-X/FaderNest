@@ -33,6 +33,7 @@ struct FaderNestApp: App {
         MenuBarExtra {
             ControlPanel(controls: delegate.controls, inMenu: true)
                 .frame(width: 390)
+                .environment(\.controlActiveState, .key)
                 .onAppear { delegate.controls.checkKeyAccess() }
         } label: {
             Image(nsImage: MenuIcon.image).accessibilityLabel("FaderNest")
