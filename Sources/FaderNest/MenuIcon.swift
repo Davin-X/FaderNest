@@ -14,10 +14,10 @@ enum MenuIcon {
             }
             bar(10, 1, 2, 4)
             bar(6.5, 0.5, 9, 1.5)
-            for i in 0..<3 {
-                let x = CGFloat(6 + 5 * i)
+            for i in 0..<2 {
+                let x = CGFloat(8 + 6 * i)
                 bar(x - 0.5, 7, 1, 8)
-                bar(x - 2, CGFloat(8 + 2 * i), 4, 2)
+                bar(x - 2, CGFloat(11 - 3 * i), 4, 3)
             }
             return true
         }

@@ -109,6 +109,7 @@ struct ControlPanel: View {
                     .accessibilityLabel(controls.muted ? "Unmute" : "Mute")
                     Slider(value: Binding(get: { controls.outputVolume },
                                           set: { controls.setOutputVolume($0) }), in: 0...1)
+                        .tint(.teal)
                         .accessibilityLabel("Output volume")
                     Text(controls.nativeMute == true ? "Muted" : "\(ControlValuePolicy.percentage(controls.outputVolume))%")
                         .monospacedDigit().frame(width: 52, alignment: .trailing)
@@ -222,6 +223,7 @@ private struct DisplayCard: View {
                     .frame(width: 16)
                 Slider(value: brightnessBinding, in: 0...1)
                     .controlSize(.small)
+                    .tint(.orange)
                     .accessibilityLabel("\(display.name) brightness")
                     .disabled(!display.brightnessSupported)
                 Text(display.brightnessSupported ? "\(ControlValuePolicy.percentage(display.brightness))%" : "N/A")
@@ -243,6 +245,7 @@ private struct DisplayCard: View {
                         .frame(width: 16)
                     Slider(value: speakerBinding, in: 0...1)
                         .controlSize(.small)
+                        .tint(.teal)
                         .accessibilityLabel("\(display.name) speaker volume")
                     Text("\(ControlValuePolicy.percentage(volume))%")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
