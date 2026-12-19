@@ -25,10 +25,12 @@ struct FaderNestApp: App {
 
         Settings { Preferences(controls: delegate.controls) }
 
-        MenuBarExtra("FaderNest", systemImage: "slider.horizontal.3") {
+        MenuBarExtra {
             ControlPanel(controls: delegate.controls, inMenu: true)
                 .frame(width: 390)
                 .onAppear { delegate.controls.checkKeyAccess() }
+        } label: {
+            Image(nsImage: MenuIcon.image).accessibilityLabel("FaderNest")
         }
         .menuBarExtraStyle(.window)
     }
