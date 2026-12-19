@@ -1,0 +1,15 @@
+{
+  "originHash" : "a2daeecb0abc587830e5247827265ee5c21697c89261715730b17c2a39a1098c",
+  "pins" : [
+    {
+      "identity" : "macbrightnesskit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/taketaku/MacBrightnessKit",
+      "state" : {
+        "revision" : "a7f73d6a1d9947c9efaa1bb6b56d33febf6f6d38",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,0 +1,88 @@
+import AppKit
+import SwiftUI
+
+@main
+struct FaderNestApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        Window("FaderNest", id: "main") {
+            ControlPanel(controls: delegate.controls)
+                .frame(width: 372)
+                .background(WindowHook(delegate: delegate))
+        }
+        .windowResizability(.contentSize)
+
+        MenuBarExtra("FaderNest", systemImage: "slider.horizontal.3") {
+            ControlPanel(controls: delegate.controls, inMenu: true)
+                .frame(width: 372)
+                .onAppear { delegate.controls.checkKeyAccess() }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+private struct WindowHook: NSViewRepresentable {
+    let delegate: AppDelegate
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { delegate.mainWindow = view.window }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+@MainActor
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    let controls = ControlModel()
+    private var quitting = false
+    private var deciding = false
+    weak var mainWindow: NSWindow? {
+        didSet {
+            mainWindow?.standardWindowButton(.closeButton)?.target = self
+            mainWindow?.standardWindowButton(.closeButton)?.action = #selector(requestExit)
+        }
+    }
+
+    @objc private func requestExit() { NSApp.terminate(nil) }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        controls.checkKeyAccess()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !quitting else { return .terminateLater }
+        guard !deciding else { return .terminateCancel }
+        deciding = true
+        let alert = NSAlert()
+        alert.messageText = "Keep FaderNest running?"
+        alert.informativeText = "Keep your controls and HDMI audio active in the menu bar, or quit and restore the original output."
+        alert.addButton(withTitle: "Keep in Menu Bar")
+        alert.addButton(withTitle: "Quit Completely")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        let choice = alert.runModal()
+        deciding = false
+        switch choice {
+        case .alertFirstButtonReturn:
+            mainWindow?.orderOut(nil)
+            sender.setActivationPolicy(.accessory)
+            return .terminateCancel
+        case .alertSecondButtonReturn:
+            quitting = true
+            Task {
+                await controls.shutdown()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        default:
+            return .terminateCancel
+        }
+    }
+}

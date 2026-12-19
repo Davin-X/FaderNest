@@ -1,0 +1,12 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Generated macOS app bundle
+FaderNest.app/
+
+# macOS and Xcode metadata
+.DS_Store
+DerivedData/
+*.xcuserstate
+xcuserdata/
