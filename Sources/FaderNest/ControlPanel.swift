@@ -22,7 +22,7 @@ struct ControlPanel: View {
 
     private var header: some View {
         HStack(spacing: 11) {
-            Image(nsImage: NSApp.applicationIconImage)
+            Image(nsImage: Bundle.main.image(forResource: "FaderNest") ?? NSApp.applicationIconImage)
                 .resizable()
                 .scaledToFit()
                 .frame(width: 46, height: 46)

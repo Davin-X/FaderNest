@@ -8,13 +8,20 @@
 
 Adjust every connected display from a window or the menu bar, and use <kbd>F10</kbd>–<kbd>F12</kbd> on fixed-volume HDMI monitors by adjusting gain before sound leaves your Mac.
 
-[Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
+[**Website**](https://davin-x.github.io/FaderNest/) · [Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
 
 ![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111111?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-1f2937)
 ![Swift 6.3+](https://img.shields.io/badge/Swift-6.3%2B-F05138?logo=swift&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-11a08a)](LICENSE)
 ![Development preview](https://img.shields.io/badge/status-development%20preview-d97706)
+
+<p>
+  <img src="docs/assets/app-light.png" width="360" alt="FaderNest in Light Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
+  <img src="docs/assets/app-dark.png" width="360" alt="FaderNest in Dark Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
+</p>
+
+<sub>Light mode and dark mode. Same colors in the Dock window and menu bar dropdown.</sub>
 
 </div>
 
