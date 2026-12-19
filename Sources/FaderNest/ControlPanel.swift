@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-private enum FaderNestPalette {
-    static let teal = Color(red: 0.12, green: 0.66, blue: 0.60)
-    static let tealDeep = Color(red: 0.07, green: 0.48, blue: 0.43)
-}
-
 struct ControlPanel: View {
     @ObservedObject var controls: ControlModel
     var inMenu = false
@@ -20,24 +15,26 @@ struct ControlPanel: View {
         }
         .padding(16)
         .background(Color(nsColor: .windowBackgroundColor))
-        .tint(FaderNestPalette.teal)
     }
 
     private var header: some View {
         HStack(spacing: 11) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(FaderNestPalette.teal.opacity(0.16))
+                    .fill(Color.accentColor.opacity(0.12))
                     .frame(width: 40, height: 40)
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(FaderNestPalette.tealDeep)
+                    .foregroundStyle(Color.accentColor)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("FaderNest").font(.system(size: 16, weight: .semibold, design: .rounded))
-
+                Text("\(controls.displays.count) connected displays")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            SettingsLink { Image(systemName: "gearshape").frame(width: 30, height: 30) }
+                .buttonStyle(.plain).help("Settings and updates").accessibilityLabel("Settings")
             Button(action: controls.refresh) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 12, weight: .semibold))
@@ -110,7 +107,10 @@ struct ControlPanel: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(controls.starting)
             }
-            if let message = controls.audioMessage {
+            if controls.starting {
+                Text("Allow microphone access for the virtual audio input if prompted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if let message = controls.audioMessage {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(message)
                         .font(.system(size: 10))
@@ -122,22 +122,22 @@ struct ControlPanel: View {
                     }
                     .font(.system(size: 10, weight: .medium))
                     .buttonStyle(.plain)
-                    .foregroundStyle(FaderNestPalette.tealDeep)
+                    .foregroundStyle(Color.accentColor)
                 }
             }
         }
         .padding(13)
-        .background(FaderNestPalette.teal.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var keyboardFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(.separator).frame(height: 1)
             HStack {
-                Label(controls.isKeyMirroringEnabled ? "Brightness keys on" : "Brightness keys",
+                Label(controls.isKeyMirroringEnabled ? "Brightness keys on" : (controls.mirrorKeys ? "Brightness keys" : "Brightness keys off"),
                       systemImage: "keyboard")
                     .font(.caption).foregroundStyle(.secondary)
-                if !controls.isKeyMirroringEnabled {
+                if controls.mirrorKeys && !controls.isKeyMirroringEnabled {
                     Button("Accessibility…") { controls.enableBrightnessKeyMirroring() }.controlSize(.small)
                 }
                 Spacer()
@@ -147,12 +147,16 @@ struct ControlPanel: View {
             if inMenu {
                 Button("Show in Dock") {
                     NSApp.setActivationPolicy(.regular)
-                    openWindow(id: "main")
+                    if let window = NSApp.windows.first(where: { $0.title == "FaderNest" && $0.canBecomeMain }) {
+                        window.makeKeyAndOrderFront(nil)
+                    } else {
+                        openWindow(id: "main")
+                    }
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 .buttonStyle(.borderless)
             }
-            if controls.keyMessage.contains("Accessibility") {
+            if controls.mirrorKeys && controls.keyMessage.contains("Accessibility") {
                 Text(controls.keyMessage).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -182,7 +186,7 @@ private struct DisplayCard: View {
             HStack(spacing: 8) {
                 Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(FaderNestPalette.tealDeep)
+                    .foregroundStyle(Color.accentColor)
                 Text(display.name)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
@@ -248,7 +252,7 @@ private struct DisplayCard: View {
         .background(.quaternary.opacity(0.36), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.06), lineWidth: 1)
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 1)
         }
     }
 

@@ -34,7 +34,24 @@ final class ControlModel: ObservableObject {
     @Published private(set) var isKeyMirroringEnabled = false
     @Published private(set) var audioMessage: String?
     @Published private(set) var keyMessage = "Brightness keys can mirror to external displays."
-    @Published var linksBrightness = false
+    @Published var linksBrightness = UserDefaults.standard.bool(forKey: "link") {
+        didSet { UserDefaults.standard.set(linksBrightness, forKey: "link") }
+    }
+    @Published var mirrorKeys = UserDefaults.standard.object(forKey: "mirror") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(mirrorKeys, forKey: "mirror")
+            checkKeyAccess()
+        }
+    }
+    @Published var step = UserDefaults.standard.object(forKey: "step") as? Double ?? 0.05 {
+        didSet { UserDefaults.standard.set(step, forKey: "step") }
+    }
+
+    func adjustExternal(_ direction: Double) {
+        for display in displays where !display.isBuiltIn && display.brightnessSupported {
+            updateBrightness(ControlValuePolicy.clamp(display.brightness + step * direction), for: display.id)
+        }
+    }
 
     private let hardware = DisplayHardwareController()
     private let displayDiscovery = SystemDisplayBrightnessBackend()
@@ -102,7 +119,7 @@ final class ControlModel: ObservableObject {
 
     init() {
         refresh()
-        if AXIsProcessTrusted() {
+        if mirrorKeys && AXIsProcessTrusted() {
             startBrightnessKeyMirroring()
         }
         NotificationCenter.default.addObserver(
@@ -251,7 +268,7 @@ final class ControlModel: ObservableObject {
 
     func checkKeyAccess() {
         guard !shuttingDown else { return }
-        if AXIsProcessTrusted() {
+        if mirrorKeys && AXIsProcessTrusted() {
             startBrightnessKeyMirroring()
         } else if isKeyMirroringEnabled {
             mediaKeys.stop()
@@ -261,6 +278,7 @@ final class ControlModel: ObservableObject {
     }
 
     func enableBrightnessKeyMirroring() {
+        mirrorKeys = true
         guard !AXIsProcessTrusted() else { checkKeyAccess(); return }
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
@@ -275,9 +293,8 @@ final class ControlModel: ObservableObject {
         mediaKeys.start { [weak self] step in
             Task { @MainActor in
                 guard let self else { return }
-                for display in self.displays where !display.isBuiltIn && display.brightnessSupported {
-                    self.updateBrightness(ControlValuePolicy.clamp(display.brightness + step), for: display.id)
-                }
+                guard self.isKeyMirroringEnabled else { return }
+                self.adjustExternal(step)
             }
         }
         guard mediaKeys.isActive else {

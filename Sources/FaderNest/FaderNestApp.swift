@@ -8,14 +8,26 @@ struct FaderNestApp: App {
     var body: some Scene {
         Window("FaderNest", id: "main") {
             ControlPanel(controls: delegate.controls)
-                .frame(width: 372)
+                .frame(width: 390)
                 .background(WindowHook(delegate: delegate))
         }
         .windowResizability(.contentSize)
 
+        .commands {
+            CommandMenu("Controls") {
+                Button("Increase External Brightness") { delegate.controls.adjustExternal(1) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                Button("Decrease External Brightness") { delegate.controls.adjustExternal(-1) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                Button("Refresh Devices") { delegate.controls.refresh() }.keyboardShortcut("r")
+            }
+        }
+
+        Settings { Preferences(controls: delegate.controls) }
+
         MenuBarExtra("FaderNest", systemImage: "slider.horizontal.3") {
             ControlPanel(controls: delegate.controls, inMenu: true)
-                .frame(width: 372)
+                .frame(width: 390)
                 .onAppear { delegate.controls.checkKeyAccess() }
         }
         .menuBarExtraStyle(.window)
