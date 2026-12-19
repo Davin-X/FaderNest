@@ -2,16 +2,16 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-/// Reads and writes the DDC/CI speaker-volume feature (VCP 0x62) on external displays.
+/// Validated brightness and speaker controls share a single EDID match.
 /// Uses Apple's IOAVService I2C bridge, the same Apple Silicon path used by the brightness backend.
-final class DDCMonitorVolumeController: @unchecked Sendable {
+final class DDCMonitorController {
     private typealias ServiceRef = CFTypeRef
     private typealias CreateFn = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
     private typealias I2CFn = @convention(c) (CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
 
-    private static let feature: UInt8 = 0x62
-    private let lock = NSLock()
-    private var maximumByDisplay: [CGDirectDisplayID: UInt16] = [:]
+    enum Feature: UInt8 { case brightness = 0x10, speaker = 0x62 }
+    private var services: [CGDirectDisplayID: ServiceRef] = [:]
+    private var maximumByDisplay: [CGDirectDisplayID: [Feature: UInt16]] = [:]
     nonisolated(unsafe) private static let handle: UnsafeMutableRawPointer? = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY)
     private static let create: CreateFn? = {
         guard let handle, let symbol = dlsym(handle, "IOAVServiceCreateWithService") else { return nil }
@@ -26,28 +26,27 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
         return unsafeBitCast(symbol, to: I2CFn.self)
     }()
 
-    struct Volume: Sendable {
-        let current: UInt16
-        let maximum: UInt16
+    // Confined to DisplayHardwareController's serial executor.
+    func invalidate() {
+        services.removeAll()
+        maximumByDisplay.removeAll()
     }
 
-    func readVolume(displayID: CGDirectDisplayID) -> Volume? {
-        guard let reply = readFeature(displayID: displayID) else { return nil }
-        lock.lock()
-        maximumByDisplay[displayID] = reply.maximum
-        lock.unlock()
-        return Volume(current: reply.current, maximum: reply.maximum)
+    func readLevel(_ feature: Feature, displayID: CGDirectDisplayID) -> Double? {
+        guard CGDisplayIsBuiltin(displayID) == 0,
+              let service = services[displayID] ?? service(for: displayID) else { return nil }
+        services[displayID] = service
+        guard let reply = readFeature(service: service, feature: feature.rawValue) else { return nil }
+        maximumByDisplay[displayID, default: [:]][feature] = reply.maximum
+        return Double(reply.current) / Double(reply.maximum)
     }
 
-    func writeVolume(displayID: CGDirectDisplayID, normalizedValue: Float) -> Bool {
-        lock.lock()
-        let maximum = maximumByDisplay[displayID]
-        lock.unlock()
-        guard let maximum, maximum > 0,
-              let service = service(for: displayID), let write = Self.write else { return false }
+    func writeLevel(_ feature: Feature, displayID: CGDirectDisplayID, normalizedValue: Float) -> Bool {
+        guard !Task.isCancelled, CGDisplayIsOnline(displayID) != 0,
+              let maximum = maximumByDisplay[displayID]?[feature],
+              let service = services[displayID], let write = Self.write else { return false }
         let value = UInt16((min(1, max(0, normalizedValue)) * Float(maximum)).rounded())
-        var packet: [UInt8] = [0x84, 0x03, Self.feature, UInt8(value >> 8), UInt8(value & 0xFF), 0]
-        packet[5] = checksum(packet)
+        var packet = DDCVolumeRequest.set(value, feature: feature.rawValue)
         var result: IOReturn = KERN_FAILURE
         for _ in 0..<3 {
             for _ in 0..<2 {
@@ -60,22 +59,17 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
             usleep(20_000)
         }
         if result != KERN_SUCCESS {
-            lock.lock()
-            maximumByDisplay.removeValue(forKey: displayID)
-            lock.unlock()
+            services[displayID] = nil
+            maximumByDisplay[displayID] = nil
         }
         return result == KERN_SUCCESS
     }
 
-    private func readFeature(displayID: CGDirectDisplayID) -> (current: UInt16, maximum: UInt16)? {
-        guard CGDisplayIsBuiltin(displayID) == 0,
-              let service = service(for: displayID),
-              let write = Self.write,
-              let read = Self.read
-        else { return nil }
-        var request: [UInt8] = [0x82, 0x01, Self.feature, 0]
-        request[3] = checksum(request, seed: 0x6E)
-        for _ in 0..<5 {
+    private func readFeature(service: ServiceRef, feature: UInt8) -> (current: UInt16, maximum: UInt16)? {
+        guard let write = Self.write, let read = Self.read else { return nil }
+        var request = DDCVolumeRequest.get(feature)
+        for attempt in 0..<2 {
+            guard !Task.isCancelled else { return nil }
             var requestSent = false
             for _ in 0..<2 {
                 usleep(10_000)
@@ -91,10 +85,10 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
                 read(service, 0x37, 0, $0.baseAddress!, UInt32($0.count))
             }
             if received == KERN_SUCCESS,
-               let reply = DDCVolumeReply.decode(response, feature: Self.feature) {
+               let reply = DDCVolumeReply.decode(response, feature: feature) {
                 return reply
             }
-            usleep(20_000)
+            if attempt == 0 { usleep(20_000) }
         }
         return nil
     }
@@ -107,6 +101,7 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
         defer { IOObjectRelease(iterator) }
         let vendor = CGDisplayVendorNumber(displayID)
         let model = CGDisplayModelNumber(displayID)
+        var matchService: ServiceRef?
         var object = IOIteratorNext(iterator)
         while object != 0 {
             var properties: Unmanaged<CFMutableDictionary>?
@@ -132,14 +127,16 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
                 continue
             }
             IOObjectRelease(object)
-            return avService
+            guard matchService == nil else { return nil } // Ambiguous identical monitors.
+            matchService = avService
+            object = IOIteratorNext(iterator)
         }
-        return nil
+        return matchService
     }
 
     private func readEDID(from service: ServiceRef) -> [UInt8]? {
         guard let read = Self.read else { return nil }
-        var bytes = [UInt8](repeating: 0, count: 128)
+        var bytes = [UInt8](repeating: 0, count: 12)
         let result = bytes.withUnsafeMutableBytes {
             read(service, 0x50, 0, $0.baseAddress!, UInt32($0.count))
         }
@@ -148,23 +145,30 @@ final class DDCMonitorVolumeController: @unchecked Sendable {
         return bytes
     }
 
-    private func checksum(_ bytes: [UInt8], seed: UInt8 = 0x6E ^ 0x51) -> UInt8 {
-        var value = seed
-        for byte in bytes.dropLast() { value ^= byte }
-        return value
+}
+
+enum DDCVolumeRequest {
+    static func get(_ feature: UInt8) -> [UInt8] { packet([0x82, 0x01, feature]) }
+
+    static func set(_ value: UInt16, feature: UInt8 = 0x62) -> [UInt8] {
+        packet([0x84, 0x03, feature, UInt8(value >> 8), UInt8(value & 255)])
+    }
+
+    private static func packet(_ payload: [UInt8]) -> [UInt8] {
+        payload + [payload.reduce(0x6E ^ 0x51, ^)]
     }
 }
 
 enum DDCVolumeReply {
     static func decode(_ response: [UInt8], feature: UInt8) -> (current: UInt16, maximum: UInt16)? {
-        guard response.count == 11,
+        guard response.count == 11, response[0] == 0x6E, response[1] == 0x88,
               response[2] == 0x02,
               response[3] == 0x00,
               response[4] == feature,
               checksum(response) == response[10] else { return nil }
         let maximum = UInt16(response[6]) << 8 | UInt16(response[7])
         let current = UInt16(response[8]) << 8 | UInt16(response[9])
-        guard maximum > 0 else { return nil }
+        guard maximum > 0, current <= maximum else { return nil }
         return (current, maximum)
     }
 

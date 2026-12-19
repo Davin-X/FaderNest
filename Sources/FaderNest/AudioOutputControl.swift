@@ -3,53 +3,82 @@ import Foundation
 
 enum AudioOutputControl {
     struct OutputInfo {
+        let uid: String
         let name: String
         let volume: Float?
         let canSetVolume: Bool
+        let muted: Bool?
     }
 
     static func currentOutput() -> OutputInfo? {
         guard let device = defaultOutputDevice() else { return nil }
         let writableElements = writableVolumeElements(device)
         return OutputInfo(
-            name: deviceName(device),
+            uid: deviceName(device, selector: kAudioDevicePropertyDeviceUID),
+            name: deviceName(device, selector: kAudioObjectPropertyName),
             volume: readVolume(device, elements: writableElements),
-            canSetVolume: !writableElements.isEmpty
+            canSetVolume: !writableElements.isEmpty,
+            muted: muteState(device)
         )
+    }
+
+    private static var muteAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
+                                   mScope: kAudioDevicePropertyScopeOutput, mElement: 0)
+    }
+
+    private static func muteState(_ device: AudioDeviceID) -> Bool? {
+        var address = muteAddress
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectHasProperty(device, &address),
+              AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value != 0
+    }
+
+    static func setMute(_ muted: Bool, device: AudioDeviceID) -> Bool {
+        guard device == defaultOutputDevice() else { return false }
+        var address = muteAddress
+        var value: UInt32 = muted ? 1 : 0
+        return AudioObjectSetPropertyData(device, &address, 0, nil,
+                                          UInt32(MemoryLayout<UInt32>.size), &value) == noErr
     }
 
     static func setVolume(_ value: Float) -> Bool {
         guard let device = defaultOutputDevice() else { return false }
         let clamped = Float(ControlValuePolicy.clamp(Double(value)))
-        var changed = false
-        for element in writableVolumeElements(device) {
+        let elements = writableVolumeElements(device)
+        guard !elements.isEmpty else { return false }
+        let levels = elements.compactMap { readVolume(device, elements: [$0]) }
+        guard levels.count == elements.count else { return false }
+        let peak = levels.max() ?? 0
+        for (index, element) in elements.enumerated() {
             var address = volumeAddress(element)
-            var scalar = clamped
-            if AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float>.size), &scalar) == noErr {
-                changed = true
-            }
+            var scalar = peak > 0 ? clamped * (levels[index] / peak) : clamped
+            guard AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float>.size), &scalar) == noErr else { return false }
         }
-        return changed
+        return clamped == 0 || muteState(device) != true || setMute(false, device: device)
     }
 
     private static func writableVolumeElements(_ device: AudioDeviceID) -> [UInt32] {
-        [kAudioObjectPropertyElementMain, UInt32(1), UInt32(2)].filter { element in
+        let elements = [kAudioObjectPropertyElementMain, UInt32(1), UInt32(2)].filter { element in
             var address = volumeAddress(element)
             guard AudioObjectHasProperty(device, &address) else { return false }
             var settable: DarwinBoolean = false
             return AudioObjectIsPropertySettable(device, &address, &settable) == noErr && settable.boolValue
         }
+        return elements.contains(0) ? [0] : elements
     }
 
     private static func readVolume(_ device: AudioDeviceID, elements: [UInt32]) -> Float? {
+        var peak: Float?
         for element in elements {
             var address = volumeAddress(element)
-            guard AudioObjectHasProperty(device, &address) else { continue }
             var value: Float = 0
             var size = UInt32(MemoryLayout<Float>.size)
-            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr { return value }
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr { peak = max(peak ?? 0, value) }
         }
-        return nil
+        return peak
     }
 
     private static func volumeAddress(_ element: UInt32) -> AudioObjectPropertyAddress {
@@ -74,9 +103,9 @@ enum AudioOutputControl {
         return device
     }
 
-    private static func deviceName(_ device: AudioDeviceID) -> String {
+    private static func deviceName(_ device: AudioDeviceID, selector: AudioObjectPropertySelector) -> String {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioObjectPropertyName,
+            mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
@@ -102,6 +131,7 @@ final class OutputObservation {
         observe(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
                 kAudioObjectPropertyScopeGlobal, 0)
         if device != 0 {
+            observe(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, 0)
             for channel: UInt32 in [0, 1, 2] {
                 observe(device, kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyScopeOutput, channel)
             }

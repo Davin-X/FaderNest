@@ -21,6 +21,7 @@ struct DisplayControl: Identifiable, Sendable {
     var speakerVolume: Double?
     var brightnessMessage: String?
     var speakerVolumeMessage: String?
+    var speakerWriteFailed = false
 
     var brightnessSupported: Bool { brightnessMode != .unavailable }
 }
@@ -47,6 +48,12 @@ final class ControlModel: ObservableObject {
         didSet { UserDefaults.standard.set(step, forKey: "step") }
     }
 
+    func resetDimming() {
+        for display in displays where display.brightnessMode == .software {
+            updateBrightness(1, for: display.id, resetOnly: true)
+        }
+    }
+
     func adjustExternal(_ direction: Double) {
         for display in displays where !display.isBuiltIn && display.brightnessSupported {
             updateBrightness(ControlValuePolicy.clamp(display.brightness + step * direction), for: display.id)
@@ -61,11 +68,17 @@ final class ControlModel: ObservableObject {
     private var pendingSpeakerVolume: [CGDirectDisplayID: Task<Void, Never>] = [:]
     private var brightnessRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
     private var speakerRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
-    private var muteMemory = MuteMemory()
+    private var outputUID = ""
+    private var remembered: [String: MuteMemory] = [:]
+    @Published private(set) var nativeMute: Bool?
+    var muted: Bool { nativeMute == true || outputVolume == 0 }
+    private let bridge = PlaybackBridge.shared
+    private var watchdog: Task<Void, Never>?
+    @Published private(set) var compatible = false
+    @Published private(set) var stopping = false
 
     @Published private(set) var bridging = false
     @Published private(set) var starting = false
-    @Published private(set) var hasOutput = false
     private var observation: OutputObservation?
     private var audioRefresh: Task<Void, Never>?
     @Published private(set) var destination = ""
@@ -81,15 +94,23 @@ final class ControlModel: ObservableObject {
     }
 
     func toggleBridge() {
-        guard !shuttingDown, !starting else { return }
+        guard !shuttingDown, !starting, !stopping else { return }
         if bridging {
-            FNStop()
-            bridging = false
-            refreshAudio()
+            let alert = NSAlert()
+            alert.messageText = "Stop software volume?"
+            alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Stop")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            stopBridge()
             return
         }
         let target = FNDefault()
-        destination = outputName
+        guard FNCompatible(target) else {
+            refreshAudio()
+            audioMessage = "Select a stereo HDMI or DisplayPort output at 48 kHz."
+            return
+        }
         guard FNVirtual() != 0 else {
             audioMessage = "Install FaderNestAudio.pkg and restart your Mac first."
             return
@@ -98,21 +119,47 @@ final class ControlModel: ObservableObject {
         Task {
             defer { starting = false }
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
+                refreshAudio()
                 audioMessage = "Allow Microphone access for the virtual input in Privacy & Security."
                 return
             }
             guard !shuttingDown else { return }
-            let work = Task.detached { FNStart(target) }
+            refreshAudio()
+            guard target != 0, target == FNDefault() else {
+                audioMessage = "The output changed. Select your display and enable HDMI volume again."
+                return
+            }
+            destination = outputName
+            let work = Task { await bridge.start(target) }
             startup = work
             let status = await work.value
             startup = nil
             guard !shuttingDown else { return }
             guard status == 0 else {
-                audioMessage = status == -3 ? "Select a stereo HDMI output at 48 kHz in Audio MIDI Setup." :
-                    "Could not start HDMI playback (\(status)). Check the selected device and driver."
+                refreshAudio()
+                audioMessage = switch status {
+                case -1: "The output changed. Select your display and try again."
+                case -2: "Select the physical display in Sound and check the FaderNest driver."
+                case -3: "Choose a single stereo output at 48 kHz without input channels."
+                case -4: "Cannot identify the display. Reconnect it and refresh."
+                case -5: "Playback did not start. Check your display connection and try again."
+                default: "HDMI playback failed. Check Sound Settings and try again."
+                }
                 return
             }
             bridging = true
+            watchdog = Task { [weak self, bridge] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, let self, self.bridging else { return }
+                    let healthy = await bridge.healthy()
+                    guard !Task.isCancelled else { return }
+                    if !healthy {
+                        self.stopBridge(interrupted: true)
+                        return
+                    }
+                }
+            }
             refreshAudio()
         }
     }
@@ -143,11 +190,40 @@ final class ControlModel: ObservableObject {
         guard !shuttingDown else { return }
         refreshAudio()
         let infos = displayDiscovery.allDisplays()
+        if displays.isEmpty {
+            displays = infos.map {
+                DisplayControl(id: $0.displayID, name: $0.name, isBuiltIn: $0.isBuiltin,
+                               brightness: 1, brightnessMode: .unavailable, brightnessMessage: "Checking controls…")
+            }
+        }
         refreshTask?.cancel()
+        let brightnessAtStart = brightnessRevisions
+        let speakerAtStart = speakerRevisions
         refreshTask = Task { [weak self, hardware] in
+            guard !Task.isCancelled else { return }
             let detected = await hardware.discoverDisplays(infos)
             guard !Task.isCancelled else { return }
-            self?.displays = detected
+            guard let self else { return }
+            let ids = Set(detected.map(\.id))
+            for id in Set(pendingBrightness.keys).union(pendingSpeakerVolume.keys) where !ids.contains(id) {
+                pendingBrightness.removeValue(forKey: id)?.cancel()
+                pendingSpeakerVolume.removeValue(forKey: id)?.cancel()
+            }
+            displays = detected.map { info in
+                guard let edit = displays.first(where: { $0.id == info.id }) else { return info }
+                var merged = info
+                if pendingBrightness[info.id] != nil || brightnessAtStart[info.id]?.current != brightnessRevisions[info.id]?.current {
+                    merged.brightness = edit.brightness
+                    merged.brightnessMode = edit.brightnessMode
+                    merged.brightnessMessage = edit.brightnessMessage
+                }
+                if pendingSpeakerVolume[info.id] != nil || speakerAtStart[info.id]?.current != speakerRevisions[info.id]?.current {
+                    merged.speakerVolume = edit.speakerVolume
+                    merged.speakerVolumeMessage = edit.speakerVolumeMessage
+                    merged.speakerWriteFailed = edit.speakerWriteFailed
+                }
+                return merged
+            }
         }
     }
 
@@ -156,6 +232,7 @@ final class ControlModel: ObservableObject {
 
     func shutdown() async {
         shuttingDown = true
+        watchdog?.cancel()
         observation = nil
         mediaKeys.stop()
         audioRefresh?.cancel()
@@ -163,33 +240,68 @@ final class ControlModel: ObservableObject {
         for task in pendingBrightness.values { task.cancel() }
         for task in pendingSpeakerVolume.values { task.cancel() }
         if let startup { _ = await startup.value }
-        await Task.detached { FNStop() }.value
+        _ = await bridge.stop()
         await hardware.restoreSoftwareDimming()
     }
 
+    private func stopBridge(interrupted: Bool = false) {
+        guard !stopping else { return }
+        watchdog?.cancel()
+        stopping = true
+        bridging = false
+        Task {
+            let restored = await bridge.stop()
+            stopping = false
+            guard !shuttingDown else { return }
+            refreshAudio()
+            if !restored {
+                audioMessage = "Could not restore playback. Choose a physical output in Sound Settings."
+            } else if interrupted {
+                audioMessage = "Display playback stopped. Check the connection and enable volume again."
+            }
+        }
+    }
+
     func refreshAudio() {
+        guard !shuttingDown else { return }
         let device = FNDefault()
         if bridging && device != FNVirtual() {
-            FNStop()
-            bridging = false
+            stopBridge()
+            return
         }
         if observation?.device != device {
+            outputUID = ""
+            nativeMute = nil
             observation = OutputObservation(device: device) { [weak self] in
                 self?.scheduleAudioRefresh()
             }
         }
-        if hasOutput != (device != 0) { hasOutput = device != 0 }
+        if device != 0 && !bridging && device == FNVirtual() {
+            compatible = false
+            canControlOutput = false
+            outputName = "FaderNest HDMI"
+            audioMessage = "Choose the physical display in Sound Settings, then enable HDMI volume here."
+            return
+        }
         if let info = AudioOutputControl.currentOutput() {
+            outputUID = info.uid
+            if nativeMute != info.muted { nativeMute = info.muted }
             if outputName != info.name { outputName = info.name }
             if let level = info.volume {
                 if outputVolume != Double(level) { outputVolume = Double(level) }
-                muteMemory.remember(outputVolume)
+                remembered[outputUID, default: MuteMemory()].remember(outputVolume)
             }
             let writable = info.canSetVolume && info.volume != nil
             if canControlOutput != writable { canControlOutput = writable }
-            let message = writable ? nil : "This output has fixed volume."
+            let supported = !writable && FNCompatible(device)
+            if compatible != supported { compatible = supported }
+            let message = writable ? nil : supported
+                ? "Uses a virtual input for playback. Apps with input access can capture this mix."
+                : "Software volume needs a single 48 kHz stereo HDMI or DisplayPort stream with no input."
+
             if audioMessage != message { audioMessage = message }
         } else {
+            compatible = false
             outputName = "No output device"
             audioMessage = "Connect an audio output device to control its volume."
             canControlOutput = false
@@ -208,7 +320,7 @@ final class ControlModel: ObservableObject {
         }
     }
 
-    private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID) {
+    private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID, resetOnly: Bool = false) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
         displays[index].brightness = value
         pendingBrightness[displayID]?.cancel()
@@ -218,9 +330,10 @@ final class ControlModel: ObservableObject {
         pendingBrightness[displayID] = Task { [hardware] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, brightnessRevisions[displayID]?.accepts(revision) == true else { return }
-            let result = await hardware.setBrightness(value, displayID: displayID)
+            let result = await hardware.setBrightness(value, displayID: displayID, resetOnly: resetOnly)
             guard !Task.isCancelled, brightnessRevisions[displayID]?.accepts(revision) == true else { return }
             guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
+            pendingBrightness[displayID] = nil
             displays[index].brightness = result.value
             displays[index].brightnessMode = result.mode
             displays[index].brightnessMessage = result.message
@@ -241,28 +354,43 @@ final class ControlModel: ObservableObject {
             let succeeded = await hardware.setSpeakerVolume(value, displayID: displayID)
             guard !Task.isCancelled, speakerRevisions[displayID]?.accepts(revision) == true,
                   let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
-            if !succeeded { displays[index].speakerVolume = nil }
+            pendingSpeakerVolume[displayID] = nil
+            if !succeeded {
+                displays[index].speakerVolume = nil
+                displays[index].speakerVolumeMessage = "Could not set monitor volume. Refresh to reconnect."
+                displays[index].speakerWriteFailed = true
+            }
         }
     }
 
     func setOutputVolume(_ value: Double) {
         let value = ControlValuePolicy.clamp(value)
-        guard AudioOutputControl.setVolume(Float(value)) else {
-            canControlOutput = false
-            audioMessage = "This output does not accept system volume changes."
+        guard observation?.device == FNDefault(), AudioOutputControl.setVolume(Float(value)) else {
+            refreshAudio()
+            audioMessage = "Could not apply volume or unmute this output."
             return
         }
+        if value > 0 && nativeMute == true { nativeMute = false }
         outputVolume = value
-        muteMemory.remember(value)
+        remembered[outputUID, default: MuteMemory()].remember(value)
         canControlOutput = true
         audioMessage = nil
     }
 
     func toggleMute() {
-        if outputVolume > 0 {
+        guard canControlOutput, let device = observation?.device else { return }
+        if outputVolume > 0, let nativeMute {
+            if AudioOutputControl.setMute(!nativeMute, device: device) {
+                refreshAudio()
+            } else if nativeMute {
+                audioMessage = "This device could not be unmuted. Check Sound Settings."
+            } else {
+                setOutputVolume(0)
+            }
+        } else if outputVolume > 0 {
             setOutputVolume(0)
         } else {
-            setOutputVolume(muteMemory.restoreVolume)
+            setOutputVolume(remembered[outputUID, default: MuteMemory()].restoreVolume)
         }
     }
 
@@ -304,4 +432,15 @@ final class ControlModel: ObservableObject {
         isKeyMirroringEnabled = true
         keyMessage = "Mac brightness keys mirror to supported external displays."
     }
+}
+
+// One serial executor owns all mutations of the process-wide aggregate and IOProc.
+private actor PlaybackBridge {
+    static let shared = PlaybackBridge()
+    private init() {}
+    private let queue = DispatchSerialQueue(label: "com.fadernest.playback")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    func start(_ target: AudioDeviceID) -> OSStatus { FNStart(target) }
+    func stop() -> Bool { FNStop() }
+    func healthy() -> Bool { FNHealthy() }
 }

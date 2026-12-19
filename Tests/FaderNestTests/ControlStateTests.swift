@@ -54,3 +54,9 @@ import Testing
     let recoveredAgain = state.recoverHardware(for: 7)
     #expect(!recoveredAgain)
 }
+
+@Test func speakerVolumeRequestsIncludeBothAddresses() {
+    #expect(DDCVolumeRequest.get(0x62) == [0x82, 0x01, 0x62, 0xDE])
+    #expect(DDCVolumeRequest.get(0x10) == [0x82, 0x01, 0x10, 0xAC])
+    #expect(DDCVolumeRequest.set(0x0123) == [0x84, 0x03, 0x62, 0x01, 0x23, 0xF8])
+}

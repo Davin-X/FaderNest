@@ -1,6 +1,7 @@
 #include <CoreAudio/CoreAudio.h>
 OSStatus FNStart(AudioDeviceID output);
-void FNStop(void);
+bool FNStop(void);
+bool FNCompatible(AudioDeviceID device);
 AudioDeviceID FNVirtual(void);
 AudioDeviceID FNDefault(void);
-bool FNRunning(void);
+bool FNHealthy(void);

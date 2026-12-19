@@ -3,14 +3,24 @@ import SwiftUI
 
 struct ControlPanel: View {
     @ObservedObject var controls: ControlModel
+    @State private var displayHeight: CGFloat = 300
     var inMenu = false
     @Environment(\.openWindow) private var openWindow
+
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             audioSection
-            brightnessSection
+            ScrollView {
+                brightnessSection
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        displayHeight = min(360, ceil($0))
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: displayHeight)
             keyboardFooter
         }
         .padding(16)
@@ -19,21 +29,23 @@ struct ControlPanel: View {
 
     private var header: some View {
         HStack(spacing: 11) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.12))
-                    .frame(width: 40, height: 40)
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 46, height: 46)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("FaderNest").font(.system(size: 16, weight: .semibold, design: .rounded))
                 Text("\(controls.displays.count) connected displays")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            SettingsLink { Image(systemName: "gearshape").frame(width: 30, height: 30) }
+            Button {
+                SettingsPlacement.request(inMenu: inMenu)
+                openSettings()
+            } label: {
+                Image(systemName: "gearshape").frame(width: 30, height: 30)
+            }
                 .buttonStyle(.plain).help("Settings and updates").accessibilityLabel("Settings")
             Button(action: controls.refresh) {
                 Image(systemName: "arrow.clockwise")
@@ -51,12 +63,12 @@ struct ControlPanel: View {
             HStack {
                 Text("Displays").font(.headline)
                 Spacer()
-                Toggle("Link", isOn: $controls.linksBrightness)
+                Toggle("Link brightness", isOn: $controls.linksBrightness)
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                     .labelsHidden()
                     .help("Adjust every supported display together")
-                Text("Link brightness").font(.caption).foregroundStyle(.secondary)
+                Text("Link brightness").accessibilityHidden(true).font(.caption).foregroundStyle(.secondary)
             }
 
             if controls.displays.isEmpty {
@@ -80,7 +92,7 @@ struct ControlPanel: View {
                     Menu {
                         Button("Stop HDMI volume") { controls.toggleBridge() }
                     } label: {
-                        Label("HDMI active", systemImage: "checkmark.circle.fill")
+                        Label("Software volume", systemImage: "checkmark.circle.fill")
                             .font(.caption.weight(.medium))
                     }
                     .menuStyle(.borderlessButton)
@@ -90,24 +102,26 @@ struct ControlPanel: View {
             if controls.canControlOutput {
                 HStack(spacing: 10) {
                     Button(action: controls.toggleMute) {
-                        Image(systemName: controls.outputVolume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        Image(systemName: controls.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(controls.outputVolume == 0 ? "Unmute" : "Mute")
+                    .accessibilityLabel(controls.muted ? "Unmute" : "Mute")
                     Slider(value: Binding(get: { controls.outputVolume },
                                           set: { controls.setOutputVolume($0) }), in: 0...1)
                         .accessibilityLabel("Output volume")
-                    Text("\(ControlValuePolicy.percentage(controls.outputVolume))%")
-                        .monospacedDigit().frame(width: 42, alignment: .trailing)
+                    Text(controls.nativeMute == true ? "Muted" : "\(ControlValuePolicy.percentage(controls.outputVolume))%")
+                        .monospacedDigit().frame(width: 52, alignment: .trailing)
                 }
             }
-            if !controls.bridging && controls.hasOutput && !controls.canControlOutput {
+            if !controls.bridging && controls.compatible && !controls.stopping && !controls.canControlOutput {
                 Button(controls.starting ? "Starting…" : "Enable HDMI volume") { controls.toggleBridge() }
                     .buttonStyle(.borderedProminent)
                     .disabled(controls.starting)
             }
-            if controls.starting {
+            if controls.stopping {
+                Text("Restoring audio output…").font(.caption)
+            } else if controls.starting {
                 Text("Allow microphone access for the virtual audio input if prompted.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if let message = controls.audioMessage {
@@ -141,7 +155,7 @@ struct ControlPanel: View {
                     Button("Accessibility…") { controls.enableBrightnessKeyMirroring() }.controlSize(.small)
                 }
                 Spacer()
-                Button("Quit…") { NSApp.terminate(nil) }
+                Button("Quit…") { controls.requestExit() }
                     .controlSize(.small)
             }
             if inMenu {
@@ -156,7 +170,7 @@ struct ControlPanel: View {
                 }
                 .buttonStyle(.borderless)
             }
-            if controls.mirrorKeys && controls.keyMessage.contains("Accessibility") {
+            if controls.mirrorKeys && !controls.isKeyMirroringEnabled {
                 Text(controls.keyMessage).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -198,7 +212,7 @@ private struct DisplayCard: View {
                 if display.brightnessMessage != nil || display.speakerVolumeMessage != nil {
                     Button { showDetails.toggle() } label: { Image(systemName: "info.circle") }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Display control details")
+                        .accessibilityLabel("\(display.name) control details")
                 }
             }
             HStack(spacing: 7) {
@@ -235,7 +249,7 @@ private struct DisplayCard: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 34, alignment: .trailing)
                 }
-            } else if showDetails, let message = display.speakerVolumeMessage {
+            } else if showDetails || display.speakerWriteFailed, let message = display.speakerVolumeMessage {
                 HStack(spacing: 7) {
                     Image(systemName: "speaker.wave.2")
                         .font(.system(size: 10))

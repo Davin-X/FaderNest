@@ -14,7 +14,12 @@ struct FaderNestApp: App {
         .windowResizability(.contentSize)
 
         .commands {
+            CommandGroup(replacing: .appTermination) {
+                Button("Quit FaderNest…") { delegate.requestExit() }.keyboardShortcut("q")
+            }
             CommandMenu("Controls") {
+                Button("Reset Software Dimming") { delegate.controls.resetDimming() }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
                 Button("Increase External Brightness") { delegate.controls.adjustExternal(1) }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 Button("Decrease External Brightness") { delegate.controls.adjustExternal(-1) }
@@ -50,7 +55,6 @@ private struct WindowHook: NSViewRepresentable {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     let controls = ControlModel()
     private var quitting = false
-    private var deciding = false
     weak var mainWindow: NSWindow? {
         didSet {
             mainWindow?.standardWindowButton(.closeButton)?.target = self
@@ -58,9 +62,17 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func requestExit() { NSApp.terminate(nil) }
+    private var closeMonitor: Any?
+    @objc func requestExit() { controls.requestExit() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        closeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let mainWindow = self.mainWindow, event.window === mainWindow,
+                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "w" else { return event }
+            self.requestExit()
+            return nil
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -73,30 +85,32 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !quitting else { return .terminateLater }
-        guard !deciding else { return .terminateCancel }
-        deciding = true
+        quitting = true
+        Task {
+            await controls.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+extension ControlModel {
+    func requestExit() {
         let alert = NSAlert()
         alert.messageText = "Keep FaderNest running?"
-        alert.informativeText = "Keep your controls and HDMI audio active in the menu bar, or quit and restore the original output."
+        alert.informativeText = "Keep your controls and HDMI audio active in the menu bar, or quit and restore the original output. Direct playback may be louder."
         alert.addButton(withTitle: "Keep in Menu Bar")
         alert.addButton(withTitle: "Quit Completely")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         let choice = alert.runModal()
-        deciding = false
         switch choice {
         case .alertFirstButtonReturn:
-            mainWindow?.orderOut(nil)
-            sender.setActivationPolicy(.accessory)
-            return .terminateCancel
+            NSApp.windows.filter { $0.canBecomeMain }.forEach { $0.orderOut(nil) }
+            NSApp.setActivationPolicy(.accessory)
         case .alertSecondButtonReturn:
-            quitting = true
-            Task {
-                await controls.shutdown()
-                sender.reply(toApplicationShouldTerminate: true)
-            }
-            return .terminateLater
+            NSApp.terminate(nil)
         default:
-            return .terminateCancel
+            break
         }
     }
 }

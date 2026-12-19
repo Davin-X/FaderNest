@@ -14,4 +14,4 @@ mkdir -p "$out/MacOS" "$out/Resources"
 cp Driver/Info.plist "$out/"
 cp "$lib"/LICENSE* "$out/Resources/"
 clang++ -std=c++20 -O2 -mmacosx-version-min=26.0 -bundle -I"$lib/include" -I"$lib/src" Driver/Driver.cpp "$lib"/src/*.cpp -framework CoreAudio -framework CoreFoundation -framework Foundation -o "$out/MacOS/FaderNestAudio"
-codesign --force -s - .build/FaderNestAudio.driver
+codesign --force --options runtime -s "${APP_SIGN_IDENTITY:--}" .build/FaderNestAudio.driver

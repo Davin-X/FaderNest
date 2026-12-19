@@ -22,7 +22,7 @@ Install a Swift 6.3+ toolchain and a compatible macOS SDK. The packaging script 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git
 cd FaderNest
-swift test
+./scripts/test.sh
 ./scripts/package-app.sh
 open FaderNest.app
 ```

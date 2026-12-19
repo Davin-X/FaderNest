@@ -10,7 +10,7 @@
 
 ## Reproducing a build
 
-Use the package manifest and Package.resolved. Run `swift test` and `./scripts/package-app.sh` from the checkout root. The script builds for the host architecture. If the installed SDK and compiler disagree, set SDKROOT to a compatible installed macOS SDK. The packaging script pins libASPL by commit and includes its licenses in the driver.
+Use the package manifest and Package.resolved. Run `./scripts/test.sh` and `./scripts/package-app.sh` from the checkout root. The script builds for the host architecture. If the installed SDK and compiler disagree, set SDKROOT to a compatible installed macOS SDK. The packaging script pins libASPL by commit and includes its licenses in the driver.
 
 ## Before distribution
 
@@ -20,3 +20,11 @@ Use the package manifest and Package.resolved. Run `swift test` and `./scripts/p
 - Check a second monitor, identical displays, DDC/CI off, software dimming and color restoration. Review use of private IOAVService APIs on each supported OS.
 - Replace development signatures with stable Developer ID Application signing, sign the installer with Developer ID Installer, notarize and staple. Verify Gatekeeper acceptance on a separate Mac. Local ad hoc signing can invalidate privacy approvals between builds.
 - Confirm version/build numbers, dependency notices and release notes. No build or test command publishes a release.
+
+## Local verification
+
+The test script runs Swift tests and a standalone C++ test of the driver's frame ring. The ring delays playback by 4,096 frames (about 85 ms at 48 kHz). Measure end-to-end latency and dropouts on hardware before tuning that delay.
+
+Packaging defaults to ad hoc signatures and an unsigned installer. Set APP_SIGN_IDENTITY and INSTALLER_SIGN_IDENTITY to the respective Developer ID Application and Installer identities for signed builds. Packaging does not submit for notarization or publish a release.
+
+Before distribution, test denying the microphone prompt and changing outputs during the prompt. Verify F10 through F12 in both windows and menu bar mode. Exercise unplug, sleep, format changes and 30 minutes of playback. Check that switching outputs manually is respected. Verify both close choices, logout without an alert, and VoiceOver navigation with three displays.

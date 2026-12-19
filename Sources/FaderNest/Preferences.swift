@@ -25,6 +25,7 @@ struct Preferences: View {
             Section("Keyboard") {
                 LabeledContent("External brightness in FaderNest", value: "⌥⌘↑ / ⌥⌘↓")
                 LabeledContent("Refresh devices", value: "⌘R")
+                LabeledContent("Reset software dimming", value: "⌥⌘0")
                 LabeledContent("Mute and volume", value: "F10 / F11 / F12")
             }
             Section("FaderNest \(version)") {
@@ -39,7 +40,8 @@ struct Preferences: View {
                 if !status.isEmpty { Text(status).font(.callout).foregroundStyle(.secondary) }
             }
         }
-        .formStyle(.grouped).frame(width: 450, height: 465)
+        .background(SettingsPlacement())
+        .formStyle(.grouped).frame(width: 450, height: 510)
     }
 
     private func check() async {
@@ -54,10 +56,49 @@ struct Preferences: View {
             case 200:
                 let tag = try JSONDecoder().decode(Release.self, from: data).tag_name
                 let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                guard latest.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil else {
+                    status = "Unknown version format. Review releases on GitHub."
+                    return
+                }
                 available = latest.compare(version, options: .numeric) == .orderedDescending
                 status = available ? "Version \(latest) is available." : "You’re up to date."
             default: status = "GitHub couldn’t check for updates. Try again later."
             }
         } catch { status = "Couldn’t reach GitHub. Check your connection." }
     }
+}
+
+/// Capture the originating screen before SwiftUI activates its separate Settings window.
+struct SettingsPlacement: NSViewRepresentable {
+    private static weak var settingsWindow: NSWindow?
+    private static var target: NSScreen?
+
+    static func request(inMenu: Bool) {
+        let pointer = NSEvent.mouseLocation
+        let source = inMenu ? NSApp.keyWindow : NSApp.windows.first { $0.title == "FaderNest" && $0.canBecomeMain }
+        target = source?.screen ?? NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+        DispatchQueue.main.async { positionIfNeeded() }
+    }
+
+    private static func positionIfNeeded() {
+        guard let window = settingsWindow, let screen = target else { return }
+        target = nil
+        let visible = screen.visibleFrame
+        var frame = window.frame
+        frame.origin = NSPoint(x: (visible.midX - frame.width / 2).rounded(),
+                               y: (visible.midY - frame.height / 2).rounded())
+        window.setFrame(window.constrainFrameRect(frame, to: screen), display: true)
+    }
+
+    final class Anchor: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            SettingsPlacement.settingsWindow = window
+            DispatchQueue.main.async { SettingsPlacement.positionIfNeeded() }
+        }
+    }
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) {}
 }

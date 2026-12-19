@@ -3,10 +3,13 @@
 #include "AudioBridge.h"
 #include <string.h>
 #include <stdatomic.h>
+#include <mach/mach_time.h>
 
 static AudioDeviceID physical, loop, aggregate;
 static AudioDeviceIOProcID proc;
-static atomic_bool active;
+// PlaybackBridge owns lifecycle state. Only the callback timestamp crosses threads.
+static _Atomic uint64_t lastRender;
+static bool stereo48(AudioDeviceID id);
 static AudioObjectPropertyAddress outputAddress = {
     kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0
 };
@@ -47,15 +50,30 @@ static OSStatus render(AudioDeviceID device, const AudioTimeStamp *now,
     if (a.mNumberChannels == 2 && b.mNumberChannels == 2 && a.mData && b.mData &&
         a.mDataByteSize == b.mDataByteSize && b.mDataByteSize) {
         memcpy(b.mData, a.mData, b.mDataByteSize);
-        atomic_store(&active, true);
+        atomic_store_explicit(&lastRender, mach_absolute_time(), memory_order_relaxed);
     }
     return noErr;
 }
 
-bool FNRunning(void) { return aggregate != 0 && atomic_load(&active); }
+bool FNHealthy(void) {
+    uint64_t last = atomic_load_explicit(&lastRender, memory_order_relaxed);
+    if (!aggregate || !last || !stereo48(physical)) return false;
+    AudioObjectPropertyAddress alive = { kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, 0 };
+    UInt32 running = 0, size = sizeof running;
+    if (AudioObjectGetPropertyData(physical, &alive, 0, NULL, &size, &running) || !running) return false;
+    mach_timebase_info_data_t scale;
+    mach_timebase_info(&scale);
+    return (double)(mach_absolute_time() - last) * scale.numer / scale.denom < 2000000000.0;
+}
 
-void FNStop(void) {
-    if (physical && loop && FNDefault() == loop) route(physical);
+bool FNStop(void) {
+    bool restored = true;
+    if (physical && loop && FNDefault() == loop) {
+        route(physical);
+        for (int i = 0; i < 25 && FNDefault() == loop; ++i) usleep(10000);
+        AudioDeviceID selected = FNDefault();
+        restored = selected && selected != loop;
+    }
     if (proc) {
         AudioDeviceStop(aggregate, proc);
         AudioDeviceDestroyIOProcID(aggregate, proc);
@@ -63,7 +81,8 @@ void FNStop(void) {
     }
     if (aggregate) AudioHardwareDestroyAggregateDevice(aggregate);
     aggregate = physical = loop = 0;
-    atomic_store(&active, false);
+    atomic_store(&lastRender, 0);
+    return restored;
 }
 
 static bool stereo48(AudioDeviceID id) {
@@ -76,15 +95,27 @@ static bool stereo48(AudioDeviceID id) {
         fmt.mFormatID != kAudioFormatLinearPCM || !(fmt.mFormatFlags & kAudioFormatFlagIsFloat)
         || fmt.mBytesPerFrame != 8) return false;
     addr.mSelector = kAudioDevicePropertyStreams;
+    if (AudioObjectGetPropertyDataSize(id, &addr, 0, NULL, &n) != noErr ||
+        n != sizeof(AudioStreamID)) return false;
     addr.mScope = kAudioObjectPropertyScopeInput;
     return !AudioObjectGetPropertyDataSize(id,&addr,0,NULL,&n) && !n;
+}
+
+bool FNCompatible(AudioDeviceID device) {
+    if (!device || device == FNVirtual()) return false;
+    AudioObjectPropertyAddress a = {kAudioDevicePropertyTransportType,
+        kAudioObjectPropertyScopeGlobal, 0};
+    UInt32 type = 0, size = sizeof type;
+    if (AudioObjectGetPropertyData(device, &a, 0, NULL, &size, &type)) return false;
+    return (type == kAudioDeviceTransportTypeHDMI || type == kAudioDeviceTransportTypeDisplayPort)
+        && stereo48(device);
 }
 
 OSStatus FNStart(AudioDeviceID output) {
     if (aggregate || !output || output != FNDefault()) return -1;
     loop = FNVirtual();
     if (!loop || output == loop) return -2;
-    if (!stereo48(output)) return -3;
+    if (!FNCompatible(output)) return -3;
     AudioObjectPropertyAddress addr = {kAudioDevicePropertyDeviceUID,
         kAudioObjectPropertyScopeGlobal, 0};
     CFStringRef uid = NULL;
@@ -106,8 +137,12 @@ OSStatus FNStart(AudioDeviceID output) {
     if (!status) status = AudioDeviceCreateIOProcID(aggregate,render,NULL,&proc);
     if (!status) status = AudioDeviceStart(aggregate,proc);
     if (!status) {
-        for (int i=0; i<100 && !FNRunning(); i++) usleep(10000);
-        status = FNRunning() && FNDefault()==output ? route(loop) : -5;
+        for (int i=0; i<100 && !atomic_load(&lastRender); i++) usleep(10000);
+        status = FNHealthy() && FNDefault()==output ? route(loop) : -5;
+        if (!status) {
+            for (int i=0; i<25 && FNDefault()==output; ++i) usleep(10000);
+            if (FNDefault() != loop) status = -5;
+        }
     }
     if (status) FNStop();
     return status;
