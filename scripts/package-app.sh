@@ -16,5 +16,8 @@ cp .build/FaderNest.icns FaderNest.app/Contents/Resources/
 cp Resources/Info.plist FaderNest.app/Contents/Info.plist
 bin_dir="$(swift build -c release --show-bin-path)"
 cp "$bin_dir/FaderNest" FaderNest.app/Contents/MacOS/FaderNest
-codesign --force --options runtime --sign "${APP_SIGN_IDENTITY:--}" FaderNest.app
+codesign --force --options runtime --entitlements Resources/FaderNest.entitlements --sign "${APP_SIGN_IDENTITY:--}" FaderNest.app
+codesign --verify --strict FaderNest.app
+codesign -d --entitlements - --xml FaderNest.app > .build/signed-entitlements.plist
+/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.audio-input" .build/signed-entitlements.plist | grep -qx true
 printf 'Built %s\n' "$PWD/FaderNest.app"
