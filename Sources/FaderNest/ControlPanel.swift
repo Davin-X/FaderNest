@@ -29,7 +29,7 @@ struct ControlPanel: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("FaderNest").font(.system(size: 16, weight: .semibold, design: .rounded))
-                Text("\(controls.displays.count) connected displays")
+                Text("\(controls.displays.count) connected \(controls.displays.count == 1 ? "display" : "displays")")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -122,14 +122,21 @@ struct ControlPanel: View {
                 Spacer(minLength: 4)
                 if controls.bridging {
                     Menu {
-                        Button("Stop HDMI volume") { controls.toggleBridge() }
+                        Button("Stop HDMI volume…", role: .destructive) { controls.toggleBridge() }
                     } label: {
-                        Label("Software volume", systemImage: "checkmark.circle.fill")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.teal)
+                        HStack(spacing: 3) {
+                            Label("Software volume", systemImage: "checkmark.circle.fill")
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 8, weight: .semibold))
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.teal)
                     }
                     .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                     .fixedSize()
+                    .help("Software volume options")
+                    .accessibilityLabel("Software volume, running. Open options to stop.")
                 }
             }
             if controls.canControlOutput {
@@ -176,13 +183,13 @@ struct ControlPanel: View {
                         default: "Not asked"
                         }
                         Text("Route: \(controls.routeStatus) · Driver: \(controls.driverInstalled ? "Installed" : "Missing") · Mic: \(micLabel)")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.72))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(message)
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
@@ -192,14 +199,14 @@ struct ControlPanel: View {
                                     NSWorkspace.shared.open(url)
                                 }
                             }
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .buttonStyle(.plain)
                             .foregroundStyle(.teal)
                         }
                         Button("Sound Settings") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")!)
                         }
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .buttonStyle(.plain)
                         .foregroundStyle(.teal)
                     }
@@ -258,7 +265,7 @@ struct ControlPanel: View {
             Image(systemName: icon).font(.system(size: 20)).foregroundStyle(.secondary).frame(width: 32)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 12, weight: .medium))
-                Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer()
         }
@@ -297,7 +304,7 @@ private struct DisplayCard: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.primary.opacity(0.65))
                     .frame(width: 16)
-                FaderSlider(value: brightnessBinding, tint: .orange, knobSize: 15)
+                FaderSlider(value: brightnessBinding, tint: .orange, knobSize: 15, step: controls.step)
                     .accessibilityLabel("\(display.name) brightness")
                     .disabled(!display.brightnessSupported)
                 Text(display.brightnessSupported ? "\(ControlValuePolicy.percentage(display.brightness))%" : "N/A")
@@ -307,7 +314,7 @@ private struct DisplayCard: View {
             }
             if showDetails || !display.brightnessSupported, let message = display.brightnessMessage {
                 Text(message)
-                    .font(.system(size: 9))
+                    .font(.system(size: 11))
                     .foregroundStyle(display.brightnessMode == .software ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -324,14 +331,15 @@ private struct DisplayCard: View {
                         .foregroundStyle(.primary.opacity(0.75))
                         .frame(width: 34, alignment: .trailing)
                 }
-            } else if showDetails || display.speakerWriteFailed, let message = display.speakerVolumeMessage {
+            }
+            if showDetails || display.speakerWriteFailed, let message = display.speakerVolumeMessage {
                 HStack(spacing: 7) {
                     Image(systemName: "speaker.wave.2")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .frame(width: 16)
                     Text(message)
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -372,7 +380,9 @@ private struct FaderSlider: View {
     @Binding var value: Double
     let tint: Color
     var knobSize: CGFloat = 16
+    var step: Double = 0.05
     @Environment(\.isEnabled) private var isEnabled
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -402,19 +412,34 @@ private struct FaderSlider: View {
                         value = ControlValuePolicy.clamp((drag.location.x - knobSize / 2) / width)
                     }
             )
+            .focusable(isEnabled)
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
+                }
+            }
+            .onKeyPress(.leftArrow) { adjust(-step); return .handled }
+            .onKeyPress(.rightArrow) { adjust(step); return .handled }
         }
-        .frame(height: knobSize)
+        .frame(height: max(knobSize, 28))
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
         .accessibilityValue("\(ControlValuePolicy.percentage(ControlValuePolicy.clamp(value)))%")
         .accessibilityAdjustableAction { direction in
-            guard isEnabled else { return }
             switch direction {
-            case .increment: value = ControlValuePolicy.clamp(value + 0.05)
-            case .decrement: value = ControlValuePolicy.clamp(value - 0.05)
+            case .increment: adjust(step)
+            case .decrement: adjust(-step)
             @unknown default: break
             }
         }
+    }
+
+    private func adjust(_ delta: Double) {
+        guard isEnabled else { return }
+        value = ControlValuePolicy.clamp(value + delta)
     }
 }
 

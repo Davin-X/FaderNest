@@ -66,7 +66,9 @@ final class DDCMonitorController {
             usleep(20_000)
         }
         if result != KERN_SUCCESS {
-            limits[displayID, feature] = nil
+            // Transient failures (sleep, adapter glitches) are retried on the
+            // next adjustment; re-probe without discarding the cached maximum.
+            _ = readLevel(feature, displayID: displayID)
         }
         return result == KERN_SUCCESS
     }

@@ -16,4 +16,4 @@ Brightness and native volume work without the driver. HDMI software volume requi
 
 DDC/CI support varies by monitor and adapter. On Intel Macs, external-monitor hardware DDC/CI brightness and speaker volume are unavailable in this release, so unsupported displays use software dimming. Identical monitors may also use software dimming. Pause before stopping the bridge or quitting, since direct HDMI playback can be louder.
 
-See the [setup and recovery guide](https://github.com/Davin-X/FaderNest/blob/v0.1.0/docs/guide.md) for permissions and driver removal.
+See the [setup and recovery guide](https://github.com/Davin-X/FaderNest/blob/main/docs/guide.md) for permissions and driver removal.

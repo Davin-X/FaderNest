@@ -7,6 +7,7 @@ struct Preferences: View {
     @State private var available = false
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     private let releases = URL(string: "https://github.com/Davin-X/FaderNest/releases")!
+    private let guide = URL(string: "https://github.com/Davin-X/FaderNest/blob/main/docs/guide.md")!
 
     var body: some View {
         Form {
@@ -48,6 +49,9 @@ struct Preferences: View {
                     Link(available ? "Download update ↗" : "GitHub releases ↗", destination: releases)
                 }
                 if !status.isEmpty { Text(status).font(.callout).foregroundStyle(.secondary) }
+            }
+            Section("Help") {
+                Link("Setup, permissions & recovery guide ↗", destination: guide)
             }
         }
         .background(SettingsPlacement())

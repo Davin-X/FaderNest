@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a problem with FaderNest
+labels: [bug]
+body:
+  - type: input
+    id: app_version
+    attributes:
+      label: FaderNest version
+      placeholder: "0.1.0 (1)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: "macOS 14.5, MacBook Pro 14-inch (M1)"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Brightness
+        - Monitor speaker volume
+        - HDMI audio bridge
+        - Driver install/uninstall
+        - App window or keyboard
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: display
+    attributes:
+      label: Display, cable or dock
+      placeholder: "Dell U2723QE via USB-C, or built-in display"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce and expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Error messages or details
+      placeholder: "Include exact on-screen messages, Sound/Displays settings, and whether the audio driver is installed."

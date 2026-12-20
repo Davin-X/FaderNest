@@ -46,6 +46,8 @@ If audio stops after a crash, sleep/wake, or cable unplug:
 3. Lower the monitor volume before resuming direct playback.
 4. Reopen FaderNest and enable HDMI volume again.
 
+**If FaderNest crashes or is force-quit while software dimming is active**, the dimmed color table may persist. Reopen FaderNest and press `⌥⌘0`, or restart or log out, to restore the original colors. The dimming floor is 10%, so the screen stays readable.
+
 To uninstall the optional virtual driver:
 
 1. Quit FaderNest completely and switch your system output to another device.
