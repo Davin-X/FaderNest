@@ -182,11 +182,43 @@ import Testing
 @Test func bridgeDestinationPrefersRememberedOrSoleCompatibleOutput() {
     let a = BridgeCandidate(uid: "hdmi-a", name: "Display A")
     let b = BridgeCandidate(uid: "hdmi-b", name: "Display B")
+    let empty = BridgeCandidate(uid: "", name: "Unnamed")
+    let dup1 = BridgeCandidate(uid: "same", name: "Display 1")
+    let dup2 = BridgeCandidate(uid: "same", name: "Display 2")
 
     #expect(BridgeDestination.resolve(candidates: [], rememberedUID: "hdmi-a") == nil)
+    #expect(BridgeDestination.resolve(candidates: [empty], rememberedUID: "") == nil)
+    #expect(BridgeDestination.resolve(candidates: [dup1, dup2], rememberedUID: "same") == nil)
     #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: nil) == a)
     #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: "stale") == a)
     #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "hdmi-b") == b)
     #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "stale") == nil)
     #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: nil) == nil)
+}
+
+@Test func recoveryPolicyPreventsRestartLoopsAndRespectsManualStop() {
+    var policy = RecoveryPolicy()
+    let first = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(first)
+    // Second consecutive interruption must not loop.
+    let second = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!second)
+
+    // Sustained healthy playback clears the retry limit.
+    for _ in 0..<RecoveryPolicy.healthyTicksToReset {
+        policy.recordHealthyTick()
+    }
+    let afterHealthy = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterHealthy)
+
+    // Explicit stop suppresses recovery until user restarts or leaves virtual device.
+    policy.userDidStop()
+    let afterManualStop = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!afterManualStop)
+    policy.userStarted()
+    let afterManualStart = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterManualStart)
+    policy.leftVirtualDevice()
+    let afterLeavingVirtual = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterLeavingVirtual)
 }

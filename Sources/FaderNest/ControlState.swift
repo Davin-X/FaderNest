@@ -94,10 +94,56 @@ struct BridgeCandidate: Equatable {
 
 enum BridgeDestination {
     /// Choose the remembered compatible output if still connected, or the sole candidate.
+    /// Empty or duplicate UIDs are rejected so ambiguous devices are never matched silently.
     static func resolve(candidates: [BridgeCandidate], rememberedUID: String?) -> BridgeCandidate? {
-        if let rememberedUID, let match = candidates.first(where: { $0.uid == rememberedUID }) {
+        let valid = candidates.filter { !$0.uid.isEmpty }
+        var counts: [String: Int] = [:]
+        for item in valid { counts[item.uid, default: 0] += 1 }
+        let unique = valid.filter { counts[$0.uid] == 1 }
+        if let rememberedUID, !rememberedUID.isEmpty,
+           let match = unique.first(where: { $0.uid == rememberedUID }) {
             return match
         }
-        return candidates.count == 1 ? candidates.first : nil
+        return valid.count == 1 && unique.count == 1 ? unique.first : nil
+    }
+}
+
+struct RecoveryPolicy {
+    static let healthyTicksToReset = 10
+    private(set) var retriedAfterDrop = false
+    private(set) var userStopped = false
+    private(set) var healthyTicks = 0
+
+    mutating func userStarted() {
+        userStopped = false
+        retriedAfterDrop = false
+        healthyTicks = 0
+    }
+
+    mutating func userDidStop() {
+        userStopped = true
+        healthyTicks = 0
+    }
+
+    mutating func leftVirtualDevice() {
+        userStopped = false
+        retriedAfterDrop = false
+        healthyTicks = 0
+    }
+
+    mutating func recordHealthyTick() {
+        healthyTicks += 1
+        if healthyTicks >= Self.healthyTicksToReset {
+            retriedAfterDrop = false
+        }
+    }
+
+    mutating func shouldAutoRecover(interrupted: Bool, deviceReady: Bool, micAuthorized: Bool) -> Bool {
+        guard interrupted, !userStopped, !retriedAfterDrop, deviceReady, micAuthorized else {
+            return false
+        }
+        retriedAfterDrop = true
+        healthyTicks = 0
+        return true
     }
 }

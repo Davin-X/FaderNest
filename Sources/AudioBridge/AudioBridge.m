@@ -70,9 +70,9 @@ bool FNHealthy(void) {
     return (double)(mach_absolute_time() - last) * scale.numer / scale.denom < 2000000000.0;
 }
 
-bool FNStop(void) {
+static bool teardownAggregate(bool restoreRoute) {
     bool restored = true;
-    if (physical && loop && FNDefault() == loop) {
+    if (restoreRoute && physical && loop && FNDefault() == loop) {
         route(physical);
         for (int i = 0; i < 25 && FNDefault() == loop; ++i) usleep(10000);
         AudioDeviceID selected = FNDefault();
@@ -87,6 +87,10 @@ bool FNStop(void) {
     aggregate = physical = loop = 0;
     atomic_store(&lastRender, 0);
     return restored;
+}
+
+bool FNStop(void) {
+    return teardownAggregate(true);
 }
 
 static bool stereo48(AudioDeviceID id) {
@@ -142,6 +146,7 @@ OSStatus FNStart(AudioDeviceID output) {
     CFRelease(uid);
     if (!status) status = AudioDeviceCreateIOProcID(aggregate,render,NULL,&proc);
     if (!status) status = AudioDeviceStart(aggregate,proc);
+    bool switchedToVirtual = false;
     if (!status) {
         for (int i=0; i<100 && !atomic_load(&lastRender); i++) usleep(10000);
         AudioDeviceID now = FNDefault();
@@ -150,11 +155,13 @@ OSStatus FNStart(AudioDeviceID output) {
         } else if (now != loop) {
             status = route(loop);
             if (!status) {
+                switchedToVirtual = true;
                 for (int i=0; i<25 && FNDefault()==output; ++i) usleep(10000);
                 if (FNDefault() != loop) status = -5;
             }
         }
     }
-    if (status) FNStop();
+    // Restore the previous output only if this call switched away from it.
+    if (status) teardownAggregate(switchedToVirtual);
     return status;
 }

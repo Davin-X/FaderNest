@@ -83,8 +83,7 @@ final class ControlModel: ObservableObject {
     private var resolvedVirtualDestination: AudioOutputControl.CompatibleOutput?
     private var lastHDMIOutputUID = UserDefaults.standard.string(forKey: "lastHDMIOutputUID")
     private var lastPhysicalDevice: AudioDeviceID = 0
-    private var retriedAfterDrop = false
-    private var userStoppedBridge = false
+    private var recovery = RecoveryPolicy()
     private var autoBridgeAttempted = false
 
     @Published private(set) var bridging = false
@@ -116,7 +115,7 @@ final class ControlModel: ObservableObject {
             stopBridge(userInitiated: true)
             return
         }
-        userStoppedBridge = false
+        recovery.userStarted()
         autoBridgeAttempted = false
         if FNDefault() == FNVirtual(), let resolved = resolvedVirtualDestination {
             startBridge(for: resolved.id, name: resolved.name, uid: resolved.uid)
@@ -133,12 +132,12 @@ final class ControlModel: ObservableObject {
 
     func selectBridgeDestination(_ output: AudioOutputControl.CompatibleOutput) {
         guard !shuttingDown, !starting, !stopping else { return }
-        userStoppedBridge = false
+        recovery.userStarted()
         autoBridgeAttempted = false
         startBridge(for: output.id, name: output.name, uid: output.uid)
     }
 
-    private func startBridge(for target: AudioDeviceID, name: String, uid: String) {
+    private func startBridge(for target: AudioDeviceID, name: String, uid: String, isRecovery: Bool = false) {
         guard FNCompatible(target) else {
             refreshAudio()
             audioMessage = "Select a stereo HDMI or DisplayPort output at 48 kHz."
@@ -187,7 +186,7 @@ final class ControlModel: ObservableObject {
                 UserDefaults.standard.set(uid, forKey: "lastHDMIOutputUID")
             }
             lastPhysicalDevice = target
-            retriedAfterDrop = false
+            if !isRecovery { recovery.userStarted() }
             bridging = true
             watchdog = Task { [weak self, bridge] in
                 while !Task.isCancelled {
@@ -199,6 +198,7 @@ final class ControlModel: ObservableObject {
                         self.stopBridge(interrupted: true)
                         return
                     }
+                    self.recovery.recordHealthyTick()
                 }
             }
             refreshAudio()
@@ -282,7 +282,7 @@ final class ControlModel: ObservableObject {
 
     private func stopBridge(interrupted: Bool = false, userInitiated: Bool = false) {
         guard !stopping else { return }
-        if userInitiated { userStoppedBridge = true }
+        if userInitiated { recovery.userDidStop() }
         watchdog?.cancel()
         stopping = true
         bridging = false
@@ -293,11 +293,10 @@ final class ControlModel: ObservableObject {
             let restored = await bridge.stop()
             stopping = false
             guard !shuttingDown else { return }
-            if interrupted && !userStoppedBridge && !retriedAfterDrop &&
-                recoverTarget != 0 && FNAlive(recoverTarget) && FNCompatible(recoverTarget) &&
-                FNDefault() == recoverTarget && micStatus == .authorized {
-                retriedAfterDrop = true
-                startBridge(for: recoverTarget, name: recoverName, uid: recoverUID)
+            let ready = recoverTarget != 0 && FNAlive(recoverTarget) &&
+                FNCompatible(recoverTarget) && FNDefault() == recoverTarget
+            if recovery.shouldAutoRecover(interrupted: interrupted, deviceReady: ready, micAuthorized: micStatus == .authorized) {
+                startBridge(for: recoverTarget, name: recoverName, uid: recoverUID, isRecovery: true)
                 return
             }
             refreshAudio()
@@ -311,8 +310,12 @@ final class ControlModel: ObservableObject {
 
     func refreshPermissions() {
         guard !shuttingDown else { return }
+        let previous = micStatus
         let updated = AVCaptureDevice.authorizationStatus(for: .audio)
         if micStatus != updated { micStatus = updated }
+        if previous != .authorized && updated == .authorized && !starting {
+            refreshAudio()
+        }
     }
 
     func refreshAudio() {
@@ -343,7 +346,7 @@ final class ControlModel: ObservableObject {
             outputName = "FaderNest HDMI"
             if let resolved {
                 compatible = true
-                if micStatus == .authorized && !starting && !stopping && !userStoppedBridge && !autoBridgeAttempted {
+                if micStatus == .authorized && !starting && !stopping && !recovery.userStopped && !autoBridgeAttempted {
                     autoBridgeAttempted = true
                     startBridge(for: resolved.id, name: resolved.name, uid: resolved.uid)
                     return
@@ -363,7 +366,7 @@ final class ControlModel: ObservableObject {
         }
         availableDestinations = []
         resolvedVirtualDestination = nil
-        userStoppedBridge = false
+        recovery.leftVirtualDevice()
         autoBridgeAttempted = false
         if let info = AudioOutputControl.currentOutput() {
             outputUID = info.uid
