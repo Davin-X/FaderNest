@@ -22,6 +22,16 @@ struct Preferences: View {
                     }
                 }
             }
+            Section("Audio") {
+                Toggle(isOn: $controls.autoReconnectHDMI) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Automatically reconnect HDMI audio")
+                        Text("Restore software volume when your previous display reconnects.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             Section("Keyboard") {
                 LabeledContent("External brightness in FaderNest", value: "⌥⌘↑ / ⌥⌘↓")
                 LabeledContent("Refresh devices", value: "⌘R")
@@ -41,7 +51,7 @@ struct Preferences: View {
             }
         }
         .background(SettingsPlacement())
-        .formStyle(.grouped).frame(width: 450, height: 510)
+        .formStyle(.grouped).frame(width: 450, height: 580)
     }
 
     private func check() async {

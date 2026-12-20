@@ -47,6 +47,16 @@ final class ControlModel: ObservableObject {
     @Published var step = UserDefaults.standard.object(forKey: "step") as? Double ?? 0.05 {
         didSet { UserDefaults.standard.set(step, forKey: "step") }
     }
+    @Published var autoReconnectHDMI = UserDefaults.standard.object(forKey: "autoReconnectHDMI") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoReconnectHDMI, forKey: "autoReconnectHDMI")
+            if autoReconnectHDMI {
+                scheduleAudioRefresh()
+            } else {
+                cancelReconnectTask()
+            }
+        }
+    }
 
     func resetDimming() {
         for display in displays where display.brightnessMode == .software {
@@ -80,13 +90,32 @@ final class ControlModel: ObservableObject {
     @Published private(set) var micStatus: AVAuthorizationStatus = .notDetermined
     @Published private(set) var routeStatus = ""
     @Published private(set) var availableDestinations: [AudioOutputControl.CompatibleOutput] = []
+    @Published private(set) var outputDevices: [AudioOutputControl.CompatibleOutput] = []
+    @Published private(set) var activeOutputID: AudioDeviceID = 0
     private var resolvedVirtualDestination: AudioOutputControl.CompatibleOutput?
-    private var lastHDMIOutputUID = UserDefaults.standard.string(forKey: "lastHDMIOutputUID")
+    private var reconnect: HDMIReconnectPolicy
+    private var reconnectTask: Task<Void, Never>?
     private var lastPhysicalDevice: AudioDeviceID = 0
     private var recovery = RecoveryPolicy()
     private var sessionUID: String?
     private var recoveringBridge = false
     private var autoBridgeAttempted = false
+
+    private func persistReconnectState() {
+        let defaults = UserDefaults.standard
+        if let uid = reconnect.rememberedUID, !uid.isEmpty {
+            defaults.set(uid, forKey: "lastHDMIOutputUID")
+        }
+        if let saved = reconnect.savedAudio {
+            defaults.set(saved.volume, forKey: "lastHDMIVolume")
+            defaults.set(saved.muted, forKey: "lastHDMIMuted")
+        }
+    }
+
+    private func cancelReconnectTask() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
 
     @Published private(set) var bridging = false
     @Published private(set) var starting = false
@@ -117,7 +146,9 @@ final class ControlModel: ObservableObject {
             stopBridge(userInitiated: true)
             return
         }
+        cancelReconnectTask()
         recovery.userStarted()
+        reconnect.userStarted()
         autoBridgeAttempted = false
         if FNDefault() == FNVirtual(), let resolved = resolvedVirtualDestination {
             startBridge(for: resolved.id, name: resolved.name, uid: resolved.uid)
@@ -134,22 +165,57 @@ final class ControlModel: ObservableObject {
 
     func selectBridgeDestination(_ output: AudioOutputControl.CompatibleOutput) {
         guard !shuttingDown, !starting, !stopping else { return }
+        cancelReconnectTask()
         recovery.userStarted()
+        reconnect.userStarted()
         autoBridgeAttempted = false
         startBridge(for: output.id, name: output.name, uid: output.uid)
     }
 
-    private func startBridge(for target: AudioDeviceID, name: String, uid: String, isRecovery: Bool = false) {
+    func selectOutputDevice(_ output: AudioOutputControl.CompatibleOutput) {
+        guard !shuttingDown, !starting, !stopping, output.id != activeOutputID else { return }
+        if bridging && output.id == lastPhysicalDevice {
+            let alert = NSAlert()
+            alert.messageText = "Stop software volume?"
+            alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Stop")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        guard AudioOutputControl.setDefaultOutput(output.id) else {
+            audioMessage = "Could not switch audio output to \(output.name)."
+            return
+        }
+        cancelReconnectTask()
+        reconnect.noteManualOverride()
+        if bridging {
+            stopBridge(userInitiated: true)
+        } else {
+            refreshAudio()
+        }
+    }
+
+    private func startBridge(for target: AudioDeviceID, name: String, uid: String,
+                             isRecovery: Bool = false, isAutoReconnect: Bool = false) {
         guard FNCompatible(target) else {
             refreshAudio()
             audioMessage = "Select a stereo HDMI or DisplayPort output at 48 kHz."
             return
         }
-        guard FNVirtual() != 0 else {
+        let loopID = FNVirtual()
+        guard loopID != 0 else {
             audioMessage = "Install FaderNestAudio.pkg and restart your Mac first."
             return
         }
         let expectedDefault = FNDefault()
+        let restoredAudio = (isAutoReconnect || (expectedDefault == loopID && uid == reconnect.rememberedUID))
+            ? reconnect.savedAudio : nil
+        if let restoredAudio {
+            AudioOutputControl.applyVirtualState(volume: Float(restoredAudio.volume),
+                                                 muted: restoredAudio.muted,
+                                                 virtualID: loopID)
+        }
         starting = true
         recoveringBridge = isRecovery
         Task { [self] in
@@ -164,12 +230,17 @@ final class ControlModel: ObservableObject {
             }
             guard !shuttingDown else { return }
             let nowDefault = FNDefault()
-            let loopID = FNVirtual()
+            let currentLoop = FNVirtual()
             guard target != 0, nowDefault == expectedDefault,
-                  ((!isRecovery && nowDefault == target) || (loopID != 0 && nowDefault == loopID)) else {
+                  (isAutoReconnect || (!isRecovery && nowDefault == target) || (currentLoop != 0 && nowDefault == currentLoop)) else {
                 refreshAudio()
                 audioMessage = "The output changed. Select your display and enable HDMI volume again."
                 return
+            }
+            if let restoredAudio, currentLoop != 0 {
+                AudioOutputControl.applyVirtualState(volume: Float(restoredAudio.volume),
+                                                     muted: restoredAudio.muted,
+                                                     virtualID: currentLoop)
             }
             destination = name
             let work = Task { await bridge.start(target, expectedDefault: nowDefault) }
@@ -189,9 +260,18 @@ final class ControlModel: ObservableObject {
                 }
                 return
             }
+            cancelReconnectTask()
+            let activeAudio = restoredAudio ?? SavedAudioState(
+                volume: AudioOutputControl.currentOutput().flatMap { $0.volume.map(Double.init) } ?? outputVolume,
+                muted: AudioOutputControl.currentOutput()?.muted ?? (nativeMute == true)
+            )
             if !uid.isEmpty {
-                lastHDMIOutputUID = uid
-                UserDefaults.standard.set(uid, forKey: "lastHDMIOutputUID")
+                reconnect.sessionStarted(uid: uid, audio: activeAudio)
+                persistReconnectState()
+            }
+            if let restoredAudio {
+                outputVolume = restoredAudio.volume
+                nativeMute = restoredAudio.muted
             }
             sessionUID = uid
             lastPhysicalDevice = target
@@ -209,6 +289,7 @@ final class ControlModel: ObservableObject {
                         return
                     }
                     self.recovery.recordHealthyTick()
+                    self.reconnect.recordHealthyTick()
                 }
             }
             refreshAudio()
@@ -216,7 +297,19 @@ final class ControlModel: ObservableObject {
     }
 
     init(startImmediately: Bool = true) {
+        let defaults = UserDefaults.standard
+        let savedVolume = defaults.object(forKey: "lastHDMIVolume") as? Double
+        let savedMuted = defaults.bool(forKey: "lastHDMIMuted")
+        let savedAudio = savedVolume.map { SavedAudioState(volume: $0, muted: savedMuted) }
+        reconnect = HDMIReconnectPolicy(rememberedUID: defaults.string(forKey: "lastHDMIOutputUID"),
+                                        savedAudio: savedAudio)
         guard startImmediately else { return }
+        if let rememberedUID = reconnect.rememberedUID {
+            let candidates = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
+            if !candidates.contains(where: { $0.uid == rememberedUID }) {
+                reconnect.noteDisconnected()
+            }
+        }
         refresh()
         if mirrorKeys && AXIsProcessTrusted() {
             startBrightnessKeyMirroring()
@@ -227,15 +320,98 @@ final class ControlModel: ObservableObject {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(systemWillSleep),
+            name: NSWorkspace.willSleepNotification,
+            object: nil
+        )
+        workspaceCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
     }
 
     deinit {
         audioRefresh?.cancel()
+        reconnectTask?.cancel()
         NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
     @objc private func displaysDidChange() {
         Task { @MainActor in refresh() }
+    }
+
+    @objc private func systemWillSleep() {
+        Task { @MainActor in
+            guard !shuttingDown else { return }
+            cancelReconnectTask()
+            if bridging {
+                reconnect.updateSavedAudio(volume: outputVolume, muted: nativeMute == true)
+                persistReconnectState()
+            }
+            reconnect.noteSleep(activeSession: bridging || reconnect.waitingForReconnect)
+        }
+    }
+
+    @objc private func systemDidWake() {
+        Task { @MainActor in
+            guard !shuttingDown, autoReconnectHDMI else { return }
+            if reconnect.noteWake() {
+                scheduleReconnectAttempt()
+            }
+        }
+    }
+
+    private func attemptReconnectIfReady(candidates: [AudioOutputControl.CompatibleOutput],
+                                         currentIsBluetooth: Bool) -> Bool {
+        guard autoReconnectHDMI, !shuttingDown, !bridging, !starting, !stopping,
+              let uid = reconnect.rememberedUID,
+              reconnect.shouldReconnect(
+                  enabled: autoReconnectHDMI,
+                  candidateUIDs: candidates.map(\.uid),
+                  currentIsBluetooth: currentIsBluetooth,
+                  micAuthorized: micStatus == .authorized,
+                  driverInstalled: driverInstalled
+              ),
+              let match = candidates.first(where: { $0.uid == uid }) else {
+            return false
+        }
+        cancelReconnectTask()
+        recovery.userStarted()
+        autoBridgeAttempted = false
+        startBridge(for: match.id, name: match.name, uid: match.uid, isAutoReconnect: true)
+        return true
+    }
+
+    private func scheduleReconnectAttempt() {
+        guard autoReconnectHDMI, !shuttingDown, !bridging, !starting, !stopping,
+              reconnect.waitingForReconnect, !reconnect.manualOverride,
+              reconnect.attempts < HDMIReconnectPolicy.maxAttempts,
+              reconnectTask == nil else { return }
+        reconnectTask = Task { [weak self] in
+            defer { self?.reconnectTask = nil }
+            for _ in 0..<16 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self, !self.shuttingDown else { return }
+                guard self.autoReconnectHDMI, self.reconnect.waitingForReconnect,
+                      !self.reconnect.manualOverride, !self.bridging, !self.starting, !self.stopping else {
+                    return
+                }
+                let defaultDevice = FNDefault()
+                if AudioOutputControl.isBluetoothOutput(defaultDevice) { return }
+                self.driverInstalled = FNVirtual() != 0
+                self.micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+                let candidates = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
+                if self.attemptReconnectIfReady(candidates: candidates, currentIsBluetooth: false) {
+                    return
+                }
+            }
+        }
     }
 
     func refresh() {
@@ -278,6 +454,11 @@ final class ControlModel: ObservableObject {
 
     func shutdown() async {
         shuttingDown = true
+        if bridging {
+            reconnect.updateSavedAudio(volume: outputVolume, muted: nativeMute == true)
+            persistReconnectState()
+        }
+        cancelReconnectTask()
         watchdog?.cancel()
         observation = nil
         mediaKeys.stop()
@@ -292,7 +473,13 @@ final class ControlModel: ObservableObject {
 
     private func stopBridge(interrupted: Bool = false, userInitiated: Bool = false) {
         guard !stopping else { return }
-        if userInitiated { recovery.userDidStop() }
+        if userInitiated {
+            cancelReconnectTask()
+            recovery.userDidStop()
+            reconnect.noteManualOverride()
+        } else if interrupted && !FNAlive(lastPhysicalDevice) {
+            reconnect.noteDisconnected()
+        }
         // Only the bounded watchdog retry may restart an interrupted bridge.
         if interrupted {
             autoBridgeAttempted = true
@@ -334,11 +521,16 @@ final class ControlModel: ObservableObject {
 
     func refreshAudio() {
         guard !shuttingDown else { return }
-        driverInstalled = FNVirtual() != 0
+        let virtualID = FNVirtual()
+        driverInstalled = virtualID != 0
+        outputDevices = AudioOutputControl.availableOutputs(excluding: virtualID)
         micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
         let device = FNDefault()
-        if bridging && device != FNVirtual() {
-            stopBridge(interrupted: true)
+        activeOutputID = bridging ? lastPhysicalDevice : device
+        if bridging && device != virtualID {
+            let targetAlive = FNAlive(lastPhysicalDevice)
+            let isManual = targetAlive && device != 0
+            stopBridge(interrupted: !isManual, userInitiated: isManual)
             return
         }
         if observation?.device != device {
@@ -353,7 +545,7 @@ final class ControlModel: ObservableObject {
             availableDestinations = candidates
             let resolved = BridgeDestination.resolve(
                 candidates: candidates.map { BridgeCandidate(uid: $0.uid, name: $0.name) },
-                rememberedUID: lastHDMIOutputUID
+                rememberedUID: reconnect.rememberedUID
             ).flatMap { match in candidates.first(where: { $0.uid == match.uid }) }
             resolvedVirtualDestination = resolved
             canControlOutput = false
@@ -380,6 +572,29 @@ final class ControlModel: ObservableObject {
         }
         availableDestinations = []
         resolvedVirtualDestination = nil
+        if !bridging && !(device != 0 && device == virtualID) {
+            let candidates = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
+            let currentIsBluetooth = AudioOutputControl.isBluetoothOutput(device)
+            let currentIsBuiltIn = AudioOutputControl.isBuiltInOutput(device)
+            let rememberedAlive = reconnect.rememberedUID.map { uid in
+                candidates.contains(where: { $0.uid == uid })
+            } ?? false
+            if attemptReconnectIfReady(candidates: candidates, currentIsBluetooth: currentIsBluetooth) {
+                return
+            }
+            reconnect.observeExternalRoute(
+                isVirtual: false,
+                isBuiltIn: currentIsBuiltIn,
+                isBluetooth: currentIsBluetooth,
+                rememberedAlive: rememberedAlive,
+                isBridging: bridging,
+                isTransitioning: starting || stopping || recoveringBridge
+            )
+            if reconnect.waitingForReconnect && !rememberedAlive && autoReconnectHDMI &&
+                !reconnect.manualOverride && !currentIsBluetooth && !starting && !stopping {
+                scheduleReconnectAttempt()
+            }
+        }
         if recovery.observeRoute(isVirtual: device != 0 && device == FNVirtual(),
                                  isBridging: bridging,
                                  isRecovering: recoveringBridge || stopping) {
@@ -393,6 +608,13 @@ final class ControlModel: ObservableObject {
             if let level = info.volume {
                 if outputVolume != Double(level) { outputVolume = Double(level) }
                 remembered[outputUID, default: MuteMemory()].remember(outputVolume)
+            }
+            if bridging && device == virtualID {
+                let latest = SavedAudioState(volume: outputVolume, muted: nativeMute == true)
+                if reconnect.savedAudio != latest {
+                    reconnect.updateSavedAudio(volume: latest.volume, muted: latest.muted)
+                    persistReconnectState()
+                }
             }
             let writable = info.canSetVolume && info.volume != nil
             if canControlOutput != writable { canControlOutput = writable }
@@ -478,6 +700,10 @@ final class ControlModel: ObservableObject {
         if value > 0 && nativeMute == true { nativeMute = false }
         outputVolume = value
         remembered[outputUID, default: MuteMemory()].remember(value)
+        if bridging {
+            reconnect.updateSavedAudio(volume: value, muted: nativeMute == true)
+            persistReconnectState()
+        }
         canControlOutput = true
         audioMessage = nil
     }
@@ -487,6 +713,10 @@ final class ControlModel: ObservableObject {
         switch MuteAction.decide(volume: outputVolume, nativeMute: nativeMute) {
         case .native(let mute):
             if AudioOutputControl.setMute(mute, device: device) {
+                if bridging {
+                    reconnect.updateSavedAudio(volume: outputVolume, muted: mute)
+                    persistReconnectState()
+                }
                 refreshAudio()
             } else if mute {
                 setOutputVolume(0)

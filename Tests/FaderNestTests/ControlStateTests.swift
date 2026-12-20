@@ -281,3 +281,128 @@ import Testing
     #expect(RecoveryPolicy.quitDestination(uid: "monitor", candidates: ["monitor", "monitor"]) == nil)
     #expect(RecoveryPolicy.quitDestination(uid: "", candidates: [""]) == nil)
 }
+
+@Test func hdmiReconnectRestoresSameDisplayWithSavedAudioAndRespectsSetting() {
+    var policy = HDMIReconnectPolicy()
+    policy.sessionStarted(uid: "hdmi-1", audio: SavedAudioState(volume: 0.42, muted: true))
+    policy.noteDisconnected()
+
+    #expect(policy.waitingForReconnect)
+    #expect(policy.savedAudio == SavedAudioState(volume: 0.42, muted: true))
+
+    let disabled = policy.shouldReconnect(
+        enabled: false, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!disabled)
+
+    let wrongMonitor = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-other"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!wrongMonitor)
+
+    let duplicateUID = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1", "hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!duplicateUID)
+
+    let bluetoothSelected = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: true,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!bluetoothSelected)
+
+    let sameMonitor = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(sameMonitor)
+}
+
+@Test func hdmiReconnectRespectsManualOverrideAndExternalRouteChanges() {
+    var policy = HDMIReconnectPolicy()
+    policy.sessionStarted(uid: "hdmi-1", audio: SavedAudioState(volume: 0.6, muted: false))
+    policy.noteDisconnected()
+
+    // Unplug fallback to built-in speakers must keep reconnect armed.
+    policy.observeExternalRoute(
+        isVirtual: false, isBuiltIn: true, isBluetooth: false,
+        rememberedAlive: false, isBridging: false, isTransitioning: false
+    )
+    #expect(policy.waitingForReconnect)
+    #expect(!policy.manualOverride)
+
+    // Bluetooth connected while HDMI is absent keeps headphones without permanently blocking later HDMI.
+    policy.observeExternalRoute(
+        isVirtual: false, isBuiltIn: false, isBluetooth: true,
+        rememberedAlive: false, isBridging: false, isTransitioning: false
+    )
+    #expect(policy.waitingForReconnect)
+    #expect(!policy.manualOverride)
+
+    // Switching output while HDMI is still alive is a manual override.
+    policy.observeExternalRoute(
+        isVirtual: false, isBuiltIn: true, isBluetooth: false,
+        rememberedAlive: true, isBridging: false, isTransitioning: false
+    )
+    #expect(policy.manualOverride)
+    #expect(!policy.waitingForReconnect)
+
+    let blocked = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!blocked)
+
+    // Explicit user restart clears manual override.
+    policy.userStarted()
+    #expect(!policy.manualOverride)
+}
+
+@Test func hdmiReconnectLimitsRetriesAndRestoresAfterWake() {
+    var policy = HDMIReconnectPolicy()
+    policy.sessionStarted(uid: "hdmi-1", audio: SavedAudioState(volume: 0.35, muted: false))
+    policy.noteDisconnected()
+
+    for _ in 0..<HDMIReconnectPolicy.maxAttempts {
+        let attempt = policy.shouldReconnect(
+            enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+            micAuthorized: true, driverInstalled: true
+        )
+        #expect(attempt)
+    }
+    let exhausted = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(!exhausted)
+
+    // Sustained healthy playback resets retry count.
+    for _ in 0..<HDMIReconnectPolicy.healthyTicksToReset {
+        policy.recordHealthyTick()
+    }
+    let afterHealthy = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(afterHealthy)
+
+    // Sleep/wake restores an active session with a fresh retry budget.
+    policy.sessionStarted(uid: "hdmi-1", audio: SavedAudioState(volume: 0.35, muted: true))
+    policy.noteSleep(activeSession: true)
+    let shouldWait = policy.noteWake()
+    #expect(shouldWait)
+    let wakeReconnect = policy.shouldReconnect(
+        enabled: true, candidateUIDs: ["hdmi-1"], currentIsBluetooth: false,
+        micAuthorized: true, driverInstalled: true
+    )
+    #expect(wakeReconnect)
+
+    // Manual override suppresses wake reconnect too.
+    policy.noteManualOverride()
+    policy.noteSleep(activeSession: true)
+    let wakeAfterManual = policy.noteWake()
+    #expect(!wakeAfterManual)
+}
