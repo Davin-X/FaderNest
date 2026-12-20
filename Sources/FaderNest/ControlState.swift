@@ -117,6 +117,14 @@ struct RecoveryPolicy {
         return interrupted ? 0 : target
     }
 
+    // A stopped aggregate cannot retain a CoreAudio device ID across hotplug.
+    // Resolve the last successful session by UID at explicit quit.
+    static func quitDestination(uid: String?, candidates: [String]) -> Int? {
+        guard let uid, !uid.isEmpty, let index = candidates.firstIndex(of: uid),
+              index == candidates.lastIndex(of: uid) else { return nil }
+        return index
+    }
+
     static let healthyTicksToReset = 10
     private(set) var retriedAfterDrop = false
     private(set) var userStopped = false

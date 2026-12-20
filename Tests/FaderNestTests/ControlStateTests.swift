@@ -274,3 +274,10 @@ import Testing
 @Test func unplugWithoutBuiltInOutputDoesNotChooseAnotherMonitor() {
     #expect(RecoveryPolicy.stopDestination(target: 7, alive: false, interrupted: true, fallback: { 0 }) == 0)
 }
+
+@Test func quitAfterInterruptedPlaybackRequiresTheSameDisplay() {
+    #expect(RecoveryPolicy.quitDestination(uid: "monitor", candidates: ["other", "monitor"]) == 1)
+    #expect(RecoveryPolicy.quitDestination(uid: "monitor", candidates: ["other"]) == nil)
+    #expect(RecoveryPolicy.quitDestination(uid: "monitor", candidates: ["monitor", "monitor"]) == nil)
+    #expect(RecoveryPolicy.quitDestination(uid: "", candidates: [""]) == nil)
+}

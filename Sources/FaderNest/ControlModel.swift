@@ -84,6 +84,7 @@ final class ControlModel: ObservableObject {
     private var lastHDMIOutputUID = UserDefaults.standard.string(forKey: "lastHDMIOutputUID")
     private var lastPhysicalDevice: AudioDeviceID = 0
     private var recovery = RecoveryPolicy()
+    private var sessionUID: String?
     private var recoveringBridge = false
     private var autoBridgeAttempted = false
 
@@ -192,6 +193,7 @@ final class ControlModel: ObservableObject {
                 lastHDMIOutputUID = uid
                 UserDefaults.standard.set(uid, forKey: "lastHDMIOutputUID")
             }
+            sessionUID = uid
             lastPhysicalDevice = target
             if !isRecovery { recovery.userStarted() }
             recoveringBridge = false
@@ -284,7 +286,7 @@ final class ControlModel: ObservableObject {
         for task in pendingBrightness.values { task.cancel() }
         for task in pendingSpeakerVolume.values { task.cancel() }
         if let startup { _ = await startup.value }
-        _ = await bridge.stop()
+        _ = await bridge.stop(quitUID: sessionUID)
         await hardware.restoreSoftwareDimming()
     }
 
@@ -292,13 +294,15 @@ final class ControlModel: ObservableObject {
         guard !stopping else { return }
         if userInitiated { recovery.userDidStop() }
         // Only the bounded watchdog retry may restart an interrupted bridge.
-        if interrupted { autoBridgeAttempted = true }
+        if interrupted {
+            autoBridgeAttempted = true
+        }
         watchdog?.cancel()
         stopping = true
         bridging = false
         let recoverTarget = lastPhysicalDevice
         let recoverName = destination
-        let recoverUID = lastHDMIOutputUID ?? ""
+        let recoverUID = sessionUID ?? ""
         Task {
             let restored = await bridge.stop(interrupted: interrupted)
             stopping = false
@@ -380,6 +384,7 @@ final class ControlModel: ObservableObject {
                                  isBridging: bridging,
                                  isRecovering: recoveringBridge || stopping) {
             autoBridgeAttempted = false
+            sessionUID = nil
         }
         if let info = AudioOutputControl.currentOutput() {
             outputUID = info.uid
@@ -549,7 +554,13 @@ private actor PlaybackBridge {
         return status
     }
 
-    func stop(interrupted: Bool = false) -> Bool {
+    func stop(interrupted: Bool = false, quitUID: String? = nil) -> Bool {
+        if activeTarget == 0, let quitUID, FNDefault() != 0, FNDefault() == FNVirtual() {
+            let outputs = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
+            let match = RecoveryPolicy.quitDestination(uid: quitUID, candidates: outputs.map(\.uid))
+            let target = match.map { outputs[$0].id } ?? AudioOutputControl.builtInOutput() ?? 0
+            return FNStop(target) && target != 0
+        }
         defer { activeTarget = 0 }
         let alive = FNAlive(activeTarget)
         let destination = RecoveryPolicy.stopDestination(

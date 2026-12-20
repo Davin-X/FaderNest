@@ -72,14 +72,17 @@ bool FNHealthy(void) {
 
 static bool teardownAggregate(AudioDeviceID destination) {
     bool restored = true;
+    // A previous watchdog teardown can leave the virtual route selected
+    // without a live aggregate. Explicit quit still needs to restore output.
+    AudioDeviceID virtualDevice = loop ? loop : FNVirtual();
     AudioDeviceID current = FNDefault();
     // Preserve any independent route selected by macOS or the user.
     bool disconnected = current == physical && destination != physical && !FNAlive(physical);
-    if (destination && physical && loop && (!current || current == loop || disconnected)) {
+    if (destination && ((!current && physical) || (virtualDevice && current == virtualDevice) || disconnected)) {
         route(destination);
         for (int i = 0; i < 25 && FNDefault() == current; ++i) usleep(10000);
         AudioDeviceID selected = FNDefault();
-        restored = selected && selected != loop;
+        restored = selected && selected != virtualDevice;
     }
     if (proc) {
         AudioDeviceStop(aggregate, proc);
