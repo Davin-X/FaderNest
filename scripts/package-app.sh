@@ -12,11 +12,25 @@ fi
 pkgbuild "$@" --root .build/FaderNestAudio.driver --install-location /Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver --ownership recommended --identifier com.fadernest.driver --version 1 .build/FaderNestAudio.pkg
 swift build -c release --disable-automatic-resolution --triple arm64-apple-macosx14.0 --scratch-path .build/release-arm64
 swift build -c release --disable-automatic-resolution --triple x86_64-apple-macosx14.0 --scratch-path .build/release-x86_64
-arm64_bin=$(find .build/release-arm64 -type f -name FaderNest -not -path '*dSYM*' -print -quit)
-x86_64_bin=$(find .build/release-x86_64 -type f -name FaderNest -not -path '*dSYM*' -print -quit)
+# SwiftPM scratch layouts differ by toolchain; check the product locations in order.
+bin_path() {
+    for candidate in \
+        "$1/out/Products/Release/FaderNest" \
+        "$1"/*-apple-macosx*/release/FaderNest \
+        "$1/release/FaderNest"; do
+        if [ -f "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    echo "FaderNest binary not found under $1" >&2
+    return 1
+}
+arm64_bin=$(bin_path .build/release-arm64)
+x86_64_bin=$(bin_path .build/release-x86_64)
 test -n "$arm64_bin" && test -n "$x86_64_bin"
 file "$arm64_bin" | grep -q 'executable arm64'
-file "$x86_64_bin" | grep -q 'executable x86_64' 
+file "$x86_64_bin" | grep -q 'executable x86_64'
 mkdir -p "$app/Contents/MacOS"
 sh scripts/build-icon.sh
 mkdir -p "$app/Contents/Resources"
@@ -29,5 +43,6 @@ lipo -create \
     -output "$app/Contents/MacOS/FaderNest"
 codesign --force --options runtime --entitlements Resources/FaderNest.entitlements --sign "${APP_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
-/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.audio-input" Resources/FaderNest.entitlements | grep -qx true
+codesign -d --entitlements - --xml "$app" > .build/signed-entitlements.plist
+/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.audio-input" .build/signed-entitlements.plist | grep -qx true
 printf 'Built %s\n' "$app"

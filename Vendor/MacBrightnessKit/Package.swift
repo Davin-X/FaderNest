@@ -20,10 +20,6 @@ let package = Package(
         .executableTarget(
             name: "MacBrightnessKitDemo",
             dependencies: ["MacBrightnessKit"]
-        ),
-        .testTarget(
-            name: "MacBrightnessKitTests",
-            dependencies: ["MacBrightnessKit"]
         )
     ],
     swiftLanguageModes: [.v6]

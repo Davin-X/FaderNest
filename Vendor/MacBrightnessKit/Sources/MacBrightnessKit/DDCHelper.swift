@@ -34,7 +34,7 @@ enum DDCHelper {
 
     static func ddcChecksum(_ bytes: [UInt8]) -> UInt8 {
         var xor: UInt8 = 0x6E ^ 0x51
-        for byte in bytes where byte != bytes.last {
+        for byte in bytes.dropLast() {
             xor ^= byte
         }
         return xor
