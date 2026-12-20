@@ -45,6 +45,13 @@ The local packaging script does not publish or notarize. For a complete release 
 - For public distribution, export both identities above and set `NOTARY_PROFILE` to a previously configured notarytool Keychain profile. Run `./scripts/release.sh distribution` to sign, submit the app ZIP and installer to Apple, staple tickets, verify Gatekeeper acceptance and rebuild the ZIP with its stapled app.
 - Both modes print a fresh directory under `.build/`. Verify the ZIP and optional PKG using `shasum -a 256 -c SHA256SUMS.txt` inside that directory. Only attach the distribution ZIP, PKG and checksum file after clean Mac testing. Use [the changelog](../CHANGELOG.md) for release notes. No script tags or publishes a release.
 
+To publish a release:
+
+1. Confirm the checklist below, then tag the verified commit (`git tag -a vX.Y.Z -m "vX.Y.Z"`, `git push origin vX.Y.Z`).
+2. Run `./scripts/release.sh distribution`, test the signed and notarized artifacts on a clean Mac, then create a GitHub Release for the tag with `FaderNest-vX.Y.Z-universal.zip`, `FaderNestAudio-v<driver version>.pkg` and `SHA256SUMS.txt` attached and the matching changelog section as the description. Mark previews as pre-releases.
+3. Confirm the Website workflow deploys to GitHub Pages (repository Pages source must be **GitHub Actions**).
+4. Install the downloaded app and use **Settings → Check for Updates** to confirm it reports "You’re up to date."
+
 ## Pre-Release Verification Checklist
 
 - [ ] `./scripts/test.sh` passes (`swift test` and `FrameRingTests.cpp`).
@@ -52,8 +59,9 @@ The local packaging script does not publish or notarize. For a complete release 
 - [ ] Clean Mac install: verify Microphone denial/recovery, Accessibility prompt, HDMI selection, `F10`–`F12` mute/volume in both window and menu bar modes, and physical audio output.
 - [ ] Change outputs while the Microphone prompt is open and verify a clear error message.
 - [ ] Unplug while bridged. Confirm built-in fallback and preservation of an independently selected output. Verify a connected-device stall never bypasses software gain and stops after one retry. Exercise sleep/wake, sample-rate/format changes, manual output switching, and 30 minutes of continuous playback.
-- [ ] Verify all exit paths: `×`, `⌘W` (with and without Caps Lock), `⌘Q`, **Quit…**, Dock Quit, **Keep in Menu Bar**, **Show in Dock**, **Cancel**, **Quit Completely**, and macOS logout without a modal alert.
+- [ ] Verify all exit paths: `×`, `⌘W` (with or without Caps Lock), `⌘Q`, **Quit…**, Dock Quit, **Keep in Menu Bar**, **Show in Dock**, **Cancel**, **Quit Completely**, and macOS logout without a modal alert. Confirm reopening from Finder or the Dock after **Keep in Menu Bar** restores the main window and Dock icon.
 - [ ] Test multi-display setups: identical vendor/model displays, DDC/CI disabled, software dimming minimum (10%), `⌥⌘0` color-table restore, and VoiceOver navigation across three displays.
 - [ ] Measure end-to-end latency and dropout behavior before tuning `FrameRing`'s 4,096-frame delay (~85 ms).
 - [ ] Build and test on macOS 14 and 15, Apple silicon and Intel. Confirm brightness, output routing and HDMI audio. Intel monitor DDC currently falls back to software dimming.
 - [ ] Confirm version/build numbers in `Resources/Info.plist`, `Driver/Info.plist`, `THIRD_PARTY_NOTICES.md`, and release notes.
+- [ ] Confirm the Website workflow deploys, the release tag resolves, and a downloaded build reports "You’re up to date." from **Settings → Check for Updates**.

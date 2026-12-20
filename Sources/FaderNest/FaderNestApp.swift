@@ -131,6 +131,17 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         controls.refreshPermissions()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard blockedLaunch == nil else { return false }
+        let window = mainWindow ?? NSApp.windows.first { $0.title == "FaderNest" && $0.canBecomeMain }
+        guard let window else { return true }
+        // "Keep in Menu Bar" switches to .accessory; reopen from Finder or the Dock must restore the window.
+        NSApp.setActivationPolicy(.regular)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return false
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

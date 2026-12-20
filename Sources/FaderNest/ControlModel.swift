@@ -75,6 +75,9 @@ final class ControlModel: ObservableObject {
     private let mediaKeys = MediaKeyMonitor()
     private var refreshTask: Task<Void, Never>?
     private var pendingBrightness: [CGDirectDisplayID: Task<Void, Never>] = [:]
+    private var pendingBrightnessValue: [CGDirectDisplayID: (value: Double, resetOnly: Bool, revision: Int)] = [:]
+    private var brightnessWorkerGeneration: [CGDirectDisplayID: UInt64] = [:]
+    private var nextBrightnessGeneration: UInt64 = 0
     private var pendingSpeakerVolume: [CGDirectDisplayID: Task<Void, Never>] = [:]
     private var brightnessRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
     private var speakerRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
@@ -433,8 +436,10 @@ final class ControlModel: ObservableObject {
             guard !Task.isCancelled else { return }
             guard let self else { return }
             let ids = Set(detected.map(\.id))
-            for id in Set(pendingBrightness.keys).union(pendingSpeakerVolume.keys) where !ids.contains(id) {
-                pendingBrightness.removeValue(forKey: id)?.cancel()
+            for id in Array(pendingBrightness.keys) where !ids.contains(id) {
+                cancelBrightness(id)
+            }
+            for id in Array(pendingSpeakerVolume.keys) where !ids.contains(id) {
                 pendingSpeakerVolume.removeValue(forKey: id)?.cancel()
             }
             displays = detected.map { info in
@@ -464,7 +469,7 @@ final class ControlModel: ObservableObject {
         mediaKeys.stop()
         audioRefresh?.cancel()
         refreshTask?.cancel()
-        for task in pendingBrightness.values { task.cancel() }
+        for id in Array(pendingBrightness.keys) { cancelBrightness(id) }
         for task in pendingSpeakerVolume.values { task.cancel() }
         if let startup { _ = await startup.value }
         _ = await bridge.stop(quitUID: sessionUID)
@@ -647,29 +652,50 @@ final class ControlModel: ObservableObject {
         }
     }
 
+    private func cancelBrightness(_ displayID: CGDirectDisplayID) {
+        pendingBrightness.removeValue(forKey: displayID)?.cancel()
+        pendingBrightnessValue.removeValue(forKey: displayID)
+        brightnessWorkerGeneration.removeValue(forKey: displayID)
+    }
+
     private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID, resetOnly: Bool = false) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
         displays[index].brightness = value
-        pendingBrightness[displayID]?.cancel()
         var revisionState = brightnessRevisions[displayID, default: DebounceRevision()]
         let revision = revisionState.issue()
         brightnessRevisions[displayID] = revisionState
+        pendingBrightnessValue[displayID] = (value, resetOnly, revision)
+        guard pendingBrightness[displayID] == nil else { return }
+        nextBrightnessGeneration &+= 1
+        let generation = nextBrightnessGeneration
+        brightnessWorkerGeneration[displayID] = generation
+        // Throttled worker: writes at most every 75 ms while dragging and always commits the latest value.
         pendingBrightness[displayID] = Task { [hardware] in
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled, brightnessRevisions[displayID]?.accepts(revision) == true else { return }
-            let result = await hardware.setBrightness(value, displayID: displayID, resetOnly: resetOnly)
-            guard !Task.isCancelled, brightnessRevisions[displayID]?.accepts(revision) == true else { return }
-            guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
-            pendingBrightness[displayID] = nil
-            displays[index].brightness = result.value
-            displays[index].brightnessMode = result.mode
-            displays[index].brightnessMessage = result.message
+            while !Task.isCancelled,
+                  let request = pendingBrightnessValue.removeValue(forKey: displayID) {
+                try? await Task.sleep(for: .milliseconds(75))
+                guard !Task.isCancelled else { break }
+                let latest = pendingBrightnessValue.removeValue(forKey: displayID) ?? request
+                let result = await hardware.setBrightness(latest.value, displayID: displayID, resetOnly: latest.resetOnly)
+                guard !Task.isCancelled else { break }
+                guard brightnessRevisions[displayID]?.accepts(latest.revision) == true,
+                      let index = displays.firstIndex(where: { $0.id == displayID }) else { continue }
+                displays[index].brightness = result.value
+                displays[index].brightnessMode = result.mode
+                displays[index].brightnessMessage = result.message
+            }
+            if brightnessWorkerGeneration[displayID] == generation {
+                pendingBrightness[displayID] = nil
+                pendingBrightnessValue[displayID] = nil
+                brightnessWorkerGeneration[displayID] = nil
+            }
         }
     }
 
     func setSpeakerVolume(_ value: Double, for displayID: CGDirectDisplayID) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }), displays[index].speakerVolume != nil else { return }
         let value = ControlValuePolicy.clamp(value)
+        let previous = displays[index].speakerVolume
         displays[index].speakerVolume = value
         pendingSpeakerVolume[displayID]?.cancel()
         var revisionState = speakerRevisions[displayID, default: DebounceRevision()]
@@ -682,9 +708,12 @@ final class ControlModel: ObservableObject {
             guard !Task.isCancelled, speakerRevisions[displayID]?.accepts(revision) == true,
                   let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
             pendingSpeakerVolume[displayID] = nil
-            if !succeeded {
-                displays[index].speakerVolume = nil
-                displays[index].speakerVolumeMessage = "Could not set monitor volume. Refresh to reconnect."
+            if succeeded {
+                displays[index].speakerWriteFailed = false
+                displays[index].speakerVolumeMessage = nil
+            } else {
+                displays[index].speakerVolume = previous
+                displays[index].speakerVolumeMessage = "Could not set monitor volume. Check the connection and try again."
                 displays[index].speakerWriteFailed = true
             }
         }
