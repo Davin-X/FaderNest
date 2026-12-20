@@ -83,14 +83,43 @@ struct ControlPanel: View {
 
     private var audioSection: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Label {
-                    Text(controls.bridging ? controls.destination : controls.outputName)
-                } icon: {
-                    Image(systemName: "hifispeaker.fill").foregroundStyle(.teal)
+            HStack(spacing: 6) {
+                if controls.outputDevices.count > 1 && !controls.starting && !controls.stopping {
+                    Menu {
+                        ForEach(controls.outputDevices) { device in
+                            Button {
+                                controls.selectOutputDevice(device)
+                            } label: {
+                                if device.id == controls.activeOutputID {
+                                    Label(device.name, systemImage: "checkmark")
+                                } else {
+                                    Text(device.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "hifispeaker.fill").foregroundStyle(.teal)
+                            Text(controls.bridging ? controls.destination : controls.outputName)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.headline)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Audio output device")
+                } else {
+                    Label {
+                        Text(controls.bridging ? controls.destination : controls.outputName)
+                    } icon: {
+                        Image(systemName: "hifispeaker.fill").foregroundStyle(.teal)
+                    }
+                    .font(.headline).lineLimit(1)
                 }
-                .font(.headline).lineLimit(1)
-                Spacer()
+                Spacer(minLength: 4)
                 if controls.bridging {
                     Menu {
                         Button("Stop HDMI volume") { controls.toggleBridge() }

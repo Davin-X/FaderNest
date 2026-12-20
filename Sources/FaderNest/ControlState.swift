@@ -171,6 +171,126 @@ struct RecoveryPolicy {
     }
 }
 
+struct SavedAudioState: Equatable {
+    var volume: Double
+    var muted: Bool
+}
+
+struct HDMIReconnectPolicy {
+    static let maxAttempts = 2
+    static let healthyTicksToReset = RecoveryPolicy.healthyTicksToReset
+
+    private(set) var rememberedUID: String?
+    private(set) var savedAudio: SavedAudioState?
+    private(set) var waitingForReconnect = false
+    private(set) var manualOverride = false
+    private(set) var attempts = 0
+    private(set) var healthyTicks = 0
+    private var hadSessionBeforeSleep = false
+
+    init(rememberedUID: String? = nil, savedAudio: SavedAudioState? = nil, waitingForReconnect: Bool = false) {
+        self.rememberedUID = rememberedUID?.isEmpty == true ? nil : rememberedUID
+        self.savedAudio = savedAudio.map { SavedAudioState(volume: ControlValuePolicy.clamp($0.volume), muted: $0.muted) }
+        self.waitingForReconnect = self.rememberedUID != nil && waitingForReconnect
+    }
+
+    mutating func sessionStarted(uid: String, audio: SavedAudioState) {
+        guard !uid.isEmpty else { return }
+        rememberedUID = uid
+        savedAudio = SavedAudioState(volume: ControlValuePolicy.clamp(audio.volume), muted: audio.muted)
+        waitingForReconnect = false
+        manualOverride = false
+        healthyTicks = 0
+    }
+
+    mutating func updateSavedAudio(volume: Double, muted: Bool) {
+        savedAudio = SavedAudioState(volume: ControlValuePolicy.clamp(volume), muted: muted)
+    }
+
+    mutating func noteDisconnected() {
+        guard rememberedUID != nil else { return }
+        waitingForReconnect = true
+        attempts = 0
+        healthyTicks = 0
+    }
+
+    mutating func noteManualOverride() {
+        manualOverride = true
+        waitingForReconnect = false
+        hadSessionBeforeSleep = false
+        healthyTicks = 0
+    }
+
+    mutating func noteSleep(activeSession: Bool) {
+        hadSessionBeforeSleep = activeSession && !manualOverride && rememberedUID != nil
+    }
+
+    mutating func noteWake() -> Bool {
+        guard hadSessionBeforeSleep, !manualOverride, rememberedUID != nil else {
+            hadSessionBeforeSleep = false
+            return false
+        }
+        hadSessionBeforeSleep = false
+        waitingForReconnect = true
+        attempts = 0
+        healthyTicks = 0
+        return true
+    }
+
+    mutating func userStarted() {
+        manualOverride = false
+        attempts = 0
+        healthyTicks = 0
+    }
+
+    mutating func recordHealthyTick() {
+        healthyTicks += 1
+        if healthyTicks >= Self.healthyTicksToReset {
+            attempts = 0
+        }
+    }
+
+    /// Distinguishes a manual route change in Sound Settings from an unplug fallback.
+    mutating func observeExternalRoute(
+        isVirtual: Bool,
+        isBuiltIn: Bool,
+        isBluetooth: Bool,
+        rememberedAlive: Bool,
+        isBridging: Bool,
+        isTransitioning: Bool
+    ) {
+        guard !isBridging, !isTransitioning, !isVirtual else { return }
+        if rememberedAlive || (!isBuiltIn && !isBluetooth && !waitingForReconnect) {
+            manualOverride = true
+            waitingForReconnect = false
+        }
+    }
+
+    mutating func shouldReconnect(
+        enabled: Bool,
+        candidateUIDs: [String],
+        currentIsBluetooth: Bool,
+        micAuthorized: Bool,
+        driverInstalled: Bool
+    ) -> Bool {
+        guard enabled,
+              waitingForReconnect,
+              !manualOverride,
+              !currentIsBluetooth,
+              micAuthorized,
+              driverInstalled,
+              attempts < Self.maxAttempts,
+              let target = rememberedUID,
+              !target.isEmpty,
+              candidateUIDs.filter({ $0 == target }).count == 1 else {
+            return false
+        }
+        attempts += 1
+        healthyTicks = 0
+        return true
+    }
+}
+
 struct PublishedRelease: Decodable {
     let tag_name: String
     let prerelease: Bool

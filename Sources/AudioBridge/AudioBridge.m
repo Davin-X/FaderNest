@@ -128,9 +128,8 @@ bool FNCompatible(AudioDeviceID device) {
 OSStatus FNStart(AudioDeviceID output, AudioDeviceID expectedDefault) {
     loop = FNVirtual();
     AudioDeviceID current = FNDefault();
-    bool alreadyVirtual = loop && current == loop;
-    if (current != expectedDefault || aggregate || !output || (!alreadyVirtual && output != current)) return -1;
-    if (!loop || output == loop) return -2;
+    if (current != expectedDefault || aggregate || !output || output == loop) return -1;
+    if (!loop) return -2;
     if (!FNCompatible(output)) return -3;
     AudioObjectPropertyAddress addr = {kAudioDevicePropertyDeviceUID,
         kAudioObjectPropertyScopeGlobal, 0};
@@ -162,12 +161,12 @@ OSStatus FNStart(AudioDeviceID output, AudioDeviceID expectedDefault) {
             status = route(loop);
             if (!status) {
                 switchedToVirtual = true;
-                for (int i=0; i<25 && FNDefault()==output; ++i) usleep(10000);
+                for (int i=0; i<25 && FNDefault()==now; ++i) usleep(10000);
                 if (FNDefault() != loop) status = -5;
             }
         }
     }
     // Restore the previous output only if this call switched away from it.
-    if (status) teardownAggregate(switchedToVirtual ? output : 0);
+    if (status) teardownAggregate(switchedToVirtual ? expectedDefault : 0);
     return status;
 }
