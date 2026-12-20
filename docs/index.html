@@ -44,12 +44,12 @@ try {
       <h1><span class="amber">Brightness</span> &amp;<br> <span class="teal">HDMI volume</span><br> in one panel.</h1>
       <p class="lead">Dim your Mac and external displays together from the menu bar. Switch speakers from the same panel and use <kbd>F10</kbd>–<kbd>F12</kbd> on fixed-volume HDMI monitors with the optional audio driver.</p>
       <div class="actions">
-        <a class="btn primary" href="#install">Build from source</a>
+        <a class="btn primary" href="https://github.com/Davin-X/FaderNest/releases/latest">Download for macOS</a>
         <a class="btn secondary" href="https://github.com/Davin-X/FaderNest">GitHub ↗</a>
       </div>
       <div class="meta">
-        <span>Source preview</span>
-        <span>Swift 6.3+</span>
+        <span>Initial preview</span>
+        <span>Apple silicon &amp; Intel</span>
         <span>MIT licensed</span>
       </div>
     </div>
@@ -118,9 +118,10 @@ try {
     <div class="two-col">
       <div>
         <div class="section-head" style="margin-bottom:1.2rem">
-          <p class="eyebrow">Build from source</p>
-          <h2>Build FaderNest on your Mac</h2>
-          <p>You’ll need an Apple silicon or Intel Mac with macOS 14+, Git and Swift 6.3+. The preview builds universal app and audio driver binaries. Intel external monitor DDC/CI controls currently use software dimming. Run these commands in Terminal to build and open the app.</p>
+          <p class="eyebrow">Install</p>
+          <h2>Download or build FaderNest</h2>
+          <p>Download the <a href="https://github.com/Davin-X/FaderNest/releases/latest">latest release</a>, unzip <code class="inline-code">FaderNest-vX.Y.Z-universal.zip</code> and drag <b>FaderNest.app</b> to Applications. Releases are ad hoc signed and not notarized, so on first launch allow the app in <b>System Settings → Privacy &amp; Security → Open Anyway</b>. If macOS says it is damaged, run <code class="inline-code">xattr -dr com.apple.quarantine "/Applications/FaderNest.app"</code>.</p>
+          <p>Prefer to build? You’ll need an Apple silicon or Intel Mac with macOS 14+, Git and Swift 6.3+. Run these commands in Terminal to build and open the app. Intel external monitor DDC/CI controls currently use software dimming.</p>
         </div>
         <div class="perms">
           <div class="perm">
@@ -175,7 +176,7 @@ open FaderNest.app</code></pre>
 
       <ol class="steps">
         <li><span>In <b>Audio MIDI Setup</b>, set the physical display output to <b>stereo, 48,000 Hz</b> (one output stream, zero inputs).</span></li>
-        <li><span>Install <code class="inline-code">.build/FaderNestAudio.pkg</code> (admin required), then restart your Mac or run <code class="inline-code">sudo killall coreaudiod</code>.</span></li>
+        <li><span>Install <code class="inline-code">FaderNestAudio-v1.0.pkg</code> from the latest release (or <code class="inline-code">.build/FaderNestAudio.pkg</code> from a source build; admin required), then restart your Mac or run <code class="inline-code">sudo killall coreaudiod</code>.</span></li>
         <li><span>In <b>System Settings → Sound → Output</b>, choose the <b>physical monitor</b> for first-time setup. With FaderNest running and Microphone access granted, you can also select <em>FaderNest HDMI</em> to reconnect or choose a display.</span></li>
         <li><span>Click <b>Enable HDMI volume</b> in FaderNest and allow Microphone access for the virtual stereo input.</span></li>
         <li><span>Wait for <b>Software volume</b> beside the display name. Start at low volume and try <kbd>F11</kbd> before <kbd>F12</kbd>.</span></li>
@@ -219,6 +220,7 @@ open FaderNest.app</code></pre>
     <span>FaderNest for macOS · not affiliated with Apple</span>
     <div class="foot-links">
       <a href="https://davin-x.github.io/">More apps</a>
+      <a href="https://github.com/Davin-X/FaderNest/releases">Releases</a>
       <a href="https://github.com/Davin-X/FaderNest">Source</a>
       <a href="https://github.com/Davin-X/FaderNest/blob/main/LICENSE">MIT License</a>
       <a href="https://github.com/Davin-X/FaderNest/issues">Issues</a>

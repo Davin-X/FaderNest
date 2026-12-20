@@ -47,23 +47,18 @@ The local packaging script does not publish or notarize. For a complete release 
 
 ### Publishing a release
 
-The `Release` workflow (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches `Resources/Info.plist`, runs the tests, builds the universal app and driver, signs and notarizes them, verifies Gatekeeper, and creates a GitHub Release with `FaderNest-vX.Y.Z-universal.zip`, `FaderNestAudio-v<driver version>.pkg`, `SHA256SUMS.txt`, and the matching `CHANGELOG.md` section. Tags containing `-` (for example `v0.2.0-beta.1`) are marked pre-release.
+The `Release` workflow (`.github/workflows/release.yml`) is the default release path and uses no signing credentials. Pushing a `v*` tag from `main` checks the tag against `Resources/Info.plist` and `CHANGELOG.md`, runs the tests, builds the universal app and driver with ad hoc/unsigned signing via `./scripts/release.sh preview`, and publishes a GitHub Release with `FaderNest-vX.Y.Z-universal.zip`, `FaderNestAudio-v<driver version>.pkg`, `SHA256SUMS.txt`, and the matching changelog section. `v0.0.*` tags and tags containing `-` are published as pre-releases, which are skipped by the `/releases/latest` link and labelled as pre-releases by the update check.
 
-Configure these repository secrets before the first tagged release:
+To publish a release, push a version tag from `main`:
 
-- `APP_CERT_P12_BASE64`, `APP_CERT_PASSWORD`: base64 Developer ID Application certificate and its password.
-- `INSTALLER_CERT_P12_BASE64`, `INSTALLER_CERT_PASSWORD`: base64 Developer ID Installer certificate and its password.
-- `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`: base64 App Store Connect API key and key ID.
-- `NOTARY_ISSUER_ID`: API issuer ID for team keys; leave unset for individual keys.
+```sh
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
 
-To publish:
+Before pushing the tag, confirm the checklist below and that the `v*` tag ruleset is active. After the workflow finishes, confirm the Website workflow deploys and **Settings → Check for Updates** reports "You’re up to date." on the downloaded build.
 
-1. Confirm the checklist below and that the `v*` tag ruleset is active.
-2. Tag the verified commit and push it (`git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`).
-3. Watch the `Release` workflow. It publishes the GitHub Release and artifacts automatically.
-4. Confirm the Website workflow deploys to GitHub Pages and **Settings → Check for Updates** reports "You’re up to date." on the downloaded build.
-
-For a local dry run before tagging, use `./scripts/release.sh distribution` with both identities and `NOTARY_PROFILE` exported.
+Because default releases are ad hoc signed and not notarized, users must allow the app in **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine "/Applications/FaderNest.app"`). For a notarized build, sign and notarize locally with `./scripts/release.sh distribution` as described above and attach those artifacts manually; the workflow does not use signing secrets.
 
 ## Pre-Release Verification Checklist
 

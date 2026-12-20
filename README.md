@@ -8,7 +8,7 @@
 
 Adjust every connected display from a window or the menu bar, and use <kbd>F10</kbd>–<kbd>F12</kbd> on fixed-volume HDMI monitors by adjusting gain before sound leaves your Mac.
 
-[**Website**](https://davin-x.github.io/FaderNest/) · [Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
+[**Website**](https://davin-x.github.io/FaderNest/) · [Install](#install) · [Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
 ![Universal](https://img.shields.io/badge/Apple%20silicon%20%26%20Intel-universal-1f2937)
@@ -31,7 +31,7 @@ Adjust every connected display from a window or the menu bar, and use <kbd>F10</
 
 macOS dims built-in screens and controls speaker volume effortlessly, but leaves most external HDMI monitors stuck with split controls and no working <kbd>F10</kbd>–<kbd>F12</kbd> volume keys. FaderNest puts brightness, monitor speaker volume, and system audio in one place—and adds an optional virtual driver so fixed-volume stereo HDMI displays respond to your volume slider and keyboard again.
 
-<sub><a href="CHANGELOG.md">Release notes</a>. Local builds are ad hoc signed, and the optional audio driver installer requires administrator approval.</sub>
+<sub><a href="CHANGELOG.md">Release notes</a>. Release downloads are ad hoc signed and not notarized; local builds are ad hoc signed, and the optional audio driver installer requires administrator approval.</sub>
 
 ## Features
 
@@ -45,9 +45,23 @@ macOS dims built-in screens and controls speaker volume effortlessly, but leaves
 | **Menu bar & Dock** | Lives as a normal window, a menu bar popover, or menu-bar-only (**Keep in Menu Bar** / **Show in Dock**). |
 | **Manual updates** | **Settings → Check for Updates** checks GitHub only when you click it. Nothing downloads or installs on its own. |
 
+## Install
+
+Requires **macOS 14+** on Apple silicon or Intel. The app and optional audio driver are universal binaries.
+
+1. Download `FaderNest-vX.Y.Z-universal.zip` from the [latest release](https://github.com/Davin-X/FaderNest/releases/latest), unzip it, and drag **FaderNest.app** to **Applications**.
+2. Download `FaderNestAudio-v1.0.pkg` from the same release for HDMI software volume. The driver is optional.
+3. Open FaderNest. On first launch macOS blocks the app because release builds are ad hoc signed and not notarized: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. If macOS says it is damaged, run:
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/FaderNest.app"
+   ```
+4. If macOS blocks the optional driver package, right-click it in Finder and choose **Open** (or run `xattr -d com.apple.quarantine FaderNestAudio-v1.0.pkg`), then install it.
+
+To update, quit FaderNest and replace the old copy. **Settings → Check for Updates** opens the releases page when a newer version exists.
+
 ## Quick start
 
-Needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness and speaker controls are not available yet. Unsupported displays use software dimming.
+To build from source, needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness and speaker controls are not available yet. Unsupported displays use software dimming.
 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git

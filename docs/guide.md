@@ -2,11 +2,17 @@
 
 FaderNest supports macOS 14 and later on Apple silicon and Intel. On Intel Macs, external monitor DDC/CI brightness and monitor speaker controls are not available yet. Unsupported external displays use software dimming. The HDMI audio driver is built for both architectures.
 
+## Install
+
+1. Download `FaderNest-vX.Y.Z-universal.zip` from [GitHub Releases](https://github.com/Davin-X/FaderNest/releases/latest), unzip it and drag **FaderNest.app** to **Applications**.
+2. Open the app. Release builds are ad hoc signed and not notarized by Apple, so allow it in **System Settings → Privacy & Security → Open Anyway**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine "/Applications/FaderNest.app"`.
+3. Install `FaderNestAudio-v1.0.pkg` from the same release only if you need HDMI software volume; if macOS blocks it, right-click it in Finder and choose **Open**.
+
 ## HDMI / DisplayPort Software Volume
 
 1. The bridge requires **HDMI** or **DisplayPort** transport. Docks or hubs that expose audio as USB do not qualify.
 2. In **Audio MIDI Setup**, confirm the physical display output is set to **stereo, 48,000 Hz** (one output stream, zero input streams).
-3. Install `.build/FaderNestAudio.pkg` produced by `./scripts/package-app.sh`. Finish calls and quit audio apps first, then restart your Mac or run `sudo killall coreaudiod` in Terminal to reload CoreAudio.
+3. Install `FaderNestAudio-v1.0.pkg` from the release (or `.build/FaderNestAudio.pkg` from `./scripts/package-app.sh`). Finish calls and quit audio apps first, then restart your Mac or run `sudo killall coreaudiod` in Terminal to reload CoreAudio.
 4. In **System Settings → Sound → Output**, select the **physical monitor**. If you select *FaderNest HDMI* while FaderNest is running and Microphone access is already granted, FaderNest auto-bridges to your remembered or sole compatible display (or shows a **Choose display…** menu if multiple displays are connected). If FaderNest is quit, *FaderNest HDMI* produces silence.
 5. Open FaderNest, click **Enable HDMI volume**, and allow **Microphone** access. The app reads the virtual stereo input to forward system sound to your monitor. Note that other apps granted Microphone access can also capture that virtual input.
 6. Confirm **Software volume** appears next to the display name. Try `F11` before `F12`, and set the monitor’s own hardware volume to a comfortable ceiling.
