@@ -382,7 +382,6 @@ private struct FaderSlider: View {
     var knobSize: CGFloat = 16
     var step: Double = 0.05
     @Environment(\.isEnabled) private var isEnabled
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -412,17 +411,6 @@ private struct FaderSlider: View {
                         value = ControlValuePolicy.clamp((drag.location.x - knobSize / 2) / width)
                     }
             )
-            .focusable(isEnabled)
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .overlay {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
-                }
-            }
-            .onKeyPress(.leftArrow) { adjust(-step); return .handled }
-            .onKeyPress(.rightArrow) { adjust(step); return .handled }
         }
         .frame(height: max(knobSize, 28))
         .opacity(isEnabled ? 1 : 0.45)
