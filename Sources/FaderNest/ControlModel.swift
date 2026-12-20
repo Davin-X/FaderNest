@@ -374,7 +374,7 @@ final class ControlModel: ObservableObject {
         resolvedVirtualDestination = nil
         if recovery.observeRoute(isVirtual: device != 0 && device == FNVirtual(),
                                  isBridging: bridging,
-                                 isRecovering: recoveringBridge) {
+                                 isRecovering: recoveringBridge || stopping) {
             autoBridgeAttempted = false
         }
         if let info = AudioOutputControl.currentOutput() {
