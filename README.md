@@ -72,7 +72,7 @@ For fixed-volume stereo **48 kHz** HDMI or DisplayPort displays:
 
 1. In **Audio MIDI Setup**, make sure the physical monitor output is **stereo, 48,000 Hz** (one output stream, no input streams).
 2. Install `.build/FaderNestAudio.pkg` (administrator approval required), then restart your Mac or run `sudo killall coreaudiod`.
-3. In **System Settings → Sound → Output**, pick the **physical monitor** (do not select *FaderNest HDMI* manually).
+3. In **System Settings → Sound → Output**, pick the **physical monitor** (or select *FaderNest HDMI* once FaderNest is running and Microphone access is granted—FaderNest will attach the bridge automatically).
 4. Open FaderNest, click **Enable HDMI volume**, and allow **Microphone** access for the virtual input.
 5. Wait for **Software volume** to appear beside the display name. Try <kbd>F11</kbd> before <kbd>F12</kbd>.
 

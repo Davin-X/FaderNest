@@ -10,12 +10,36 @@ enum AudioOutputControl {
         let muted: Bool?
     }
 
+    struct CompatibleOutput: Identifiable, Equatable {
+        let id: AudioDeviceID
+        let uid: String
+        let name: String
+    }
+
+    static func compatibleOutputs(filter: (AudioDeviceID) -> Bool) -> [CompatibleOutput] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices.filter(filter).compactMap { device in
+            guard let uid = deviceString(device, selector: kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }
+            let name = deviceString(device, selector: kAudioObjectPropertyName) ?? "Audio output"
+            return CompatibleOutput(id: device, uid: uid, name: name)
+        }
+    }
+
     static func currentOutput() -> OutputInfo? {
         guard let device = defaultOutputDevice() else { return nil }
         let writableElements = writableVolumeElements(device)
         return OutputInfo(
-            uid: deviceName(device, selector: kAudioDevicePropertyDeviceUID),
-            name: deviceName(device, selector: kAudioObjectPropertyName),
+            uid: deviceString(device, selector: kAudioDevicePropertyDeviceUID) ?? "",
+            name: deviceString(device, selector: kAudioObjectPropertyName) ?? "Audio output",
             volume: readVolume(device, elements: writableElements),
             canSetVolume: !writableElements.isEmpty,
             muted: muteState(device)
@@ -103,7 +127,7 @@ enum AudioOutputControl {
         return device
     }
 
-    private static func deviceName(_ device: AudioDeviceID, selector: AudioObjectPropertySelector) -> String {
+    private static func deviceString(_ device: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
         var address = AudioObjectPropertyAddress(
             mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -112,7 +136,7 @@ enum AudioOutputControl {
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr,
-              let name else { return "Audio output" }
+              let name else { return nil }
         return name.takeRetainedValue() as String
     }
 }
@@ -129,6 +153,8 @@ final class OutputObservation {
             DispatchQueue.main.async { changed() }
         }
         observe(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
+                kAudioObjectPropertyScopeGlobal, 0)
+        observe(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices,
                 kAudioObjectPropertyScopeGlobal, 0)
         if device != 0 {
             observe(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, 0)

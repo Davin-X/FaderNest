@@ -5,7 +5,7 @@
 1. The bridge requires **HDMI** or **DisplayPort** transport. Docks or hubs that expose audio as USB do not qualify.
 2. In **Audio MIDI Setup**, confirm the physical display output is set to **stereo, 48,000 Hz** (one output stream, zero input streams).
 3. Install `.build/FaderNestAudio.pkg` produced by `./scripts/package-app.sh`. Finish calls and quit audio apps first, then restart your Mac or run `sudo killall coreaudiod` in Terminal to reload CoreAudio.
-4. In **System Settings → Sound → Output**, select the **physical monitor**. Selecting *FaderNest HDMI* manually before the bridge starts leaves audio silent.
+4. In **System Settings → Sound → Output**, select the **physical monitor**. If you select *FaderNest HDMI* while FaderNest is running and Microphone access is already granted, FaderNest auto-bridges to your remembered or sole compatible display (or shows a **Choose display…** menu if multiple displays are connected). If FaderNest is quit, *FaderNest HDMI* produces silence.
 5. Open FaderNest, click **Enable HDMI volume**, and allow **Microphone** access. The app reads the virtual stereo input to forward system sound to your monitor. Note that other apps granted Microphone access can also capture that virtual input.
 6. Confirm **Software volume** appears next to the display name. Try `F11` before `F12`, and set the monitor’s own hardware volume to a comfortable ceiling.
 

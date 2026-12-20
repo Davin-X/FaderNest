@@ -79,6 +79,13 @@ final class ControlModel: ObservableObject {
     @Published private(set) var driverInstalled = false
     @Published private(set) var micStatus: AVAuthorizationStatus = .notDetermined
     @Published private(set) var routeStatus = ""
+    @Published private(set) var availableDestinations: [AudioOutputControl.CompatibleOutput] = []
+    private var resolvedVirtualDestination: AudioOutputControl.CompatibleOutput?
+    private var lastHDMIOutputUID = UserDefaults.standard.string(forKey: "lastHDMIOutputUID")
+    private var lastPhysicalDevice: AudioDeviceID = 0
+    private var recovery = RecoveryPolicy()
+    private var recoveringBridge = false
+    private var autoBridgeAttempted = false
 
     @Published private(set) var bridging = false
     @Published private(set) var starting = false
@@ -106,10 +113,32 @@ final class ControlModel: ObservableObject {
             alert.addButton(withTitle: "Stop")
             NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertSecondButtonReturn else { return }
-            stopBridge()
+            stopBridge(userInitiated: true)
+            return
+        }
+        recovery.userStarted()
+        autoBridgeAttempted = false
+        if FNDefault() == FNVirtual(), let resolved = resolvedVirtualDestination {
+            startBridge(for: resolved.id, name: resolved.name, uid: resolved.uid)
             return
         }
         let target = FNDefault()
+        guard FNCompatible(target) else {
+            refreshAudio()
+            audioMessage = "Select a stereo HDMI or DisplayPort output at 48 kHz."
+            return
+        }
+        startBridge(for: target, name: outputName, uid: outputUID)
+    }
+
+    func selectBridgeDestination(_ output: AudioOutputControl.CompatibleOutput) {
+        guard !shuttingDown, !starting, !stopping else { return }
+        recovery.userStarted()
+        autoBridgeAttempted = false
+        startBridge(for: output.id, name: output.name, uid: output.uid)
+    }
+
+    private func startBridge(for target: AudioDeviceID, name: String, uid: String, isRecovery: Bool = false) {
         guard FNCompatible(target) else {
             refreshAudio()
             audioMessage = "Select a stereo HDMI or DisplayPort output at 48 kHz."
@@ -120,20 +149,26 @@ final class ControlModel: ObservableObject {
             return
         }
         starting = true
+        recoveringBridge = isRecovery
         Task { [self] in
-            defer { starting = false }
+            defer {
+                starting = false
+                recoveringBridge = false
+            }
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 refreshAudio()
                 audioMessage = "Allow Microphone access for the virtual input in Privacy & Security."
                 return
             }
             guard !shuttingDown else { return }
-            refreshAudio()
-            guard target != 0, target == FNDefault() else {
+            let nowDefault = FNDefault()
+            let loopID = FNVirtual()
+            guard target != 0, (nowDefault == target || (loopID != 0 && nowDefault == loopID)) else {
+                refreshAudio()
                 audioMessage = "The output changed. Select your display and enable HDMI volume again."
                 return
             }
-            destination = outputName
+            destination = name
             let work = Task { await bridge.start(target) }
             startup = work
             let status = await work.value
@@ -151,6 +186,13 @@ final class ControlModel: ObservableObject {
                 }
                 return
             }
+            if !uid.isEmpty {
+                lastHDMIOutputUID = uid
+                UserDefaults.standard.set(uid, forKey: "lastHDMIOutputUID")
+            }
+            lastPhysicalDevice = target
+            if !isRecovery { recovery.userStarted() }
+            recoveringBridge = false
             bridging = true
             watchdog = Task { [weak self, bridge] in
                 while !Task.isCancelled {
@@ -162,6 +204,7 @@ final class ControlModel: ObservableObject {
                         self.stopBridge(interrupted: true)
                         return
                     }
+                    self.recovery.recordHealthyTick()
                 }
             }
             refreshAudio()
@@ -243,15 +286,25 @@ final class ControlModel: ObservableObject {
         await hardware.restoreSoftwareDimming()
     }
 
-    private func stopBridge(interrupted: Bool = false) {
+    private func stopBridge(interrupted: Bool = false, userInitiated: Bool = false) {
         guard !stopping else { return }
+        if userInitiated { recovery.userDidStop() }
         watchdog?.cancel()
         stopping = true
         bridging = false
+        let recoverTarget = lastPhysicalDevice
+        let recoverName = destination
+        let recoverUID = lastHDMIOutputUID ?? ""
         Task {
             let restored = await bridge.stop()
             stopping = false
             guard !shuttingDown else { return }
+            let ready = recoverTarget != 0 && FNAlive(recoverTarget) &&
+                FNCompatible(recoverTarget) && FNDefault() == recoverTarget
+            if recovery.shouldAutoRecover(interrupted: interrupted, deviceReady: ready, micAuthorized: micStatus == .authorized) {
+                startBridge(for: recoverTarget, name: recoverName, uid: recoverUID, isRecovery: true)
+                return
+            }
             refreshAudio()
             if !restored {
                 audioMessage = "Could not restore playback. Choose a physical output in Sound Settings."
@@ -263,8 +316,12 @@ final class ControlModel: ObservableObject {
 
     func refreshPermissions() {
         guard !shuttingDown else { return }
+        let previous = micStatus
         let updated = AVCaptureDevice.authorizationStatus(for: .audio)
         if micStatus != updated { micStatus = updated }
+        if previous != .authorized && updated == .authorized && !starting {
+            refreshAudio()
+        }
     }
 
     func refreshAudio() {
@@ -284,12 +341,41 @@ final class ControlModel: ObservableObject {
             }
         }
         if device != 0 && !bridging && device == FNVirtual() {
-            compatible = false
+            let candidates = AudioOutputControl.compatibleOutputs { FNCompatible($0) }
+            availableDestinations = candidates
+            let resolved = BridgeDestination.resolve(
+                candidates: candidates.map { BridgeCandidate(uid: $0.uid, name: $0.name) },
+                rememberedUID: lastHDMIOutputUID
+            ).flatMap { match in candidates.first(where: { $0.uid == match.uid }) }
+            resolvedVirtualDestination = resolved
             canControlOutput = false
             outputName = "FaderNest HDMI"
-            routeStatus = "Virtual selected (pick physical display)"
-            audioMessage = "Choose the physical display in Sound Settings, then enable HDMI volume here."
+            if let resolved {
+                compatible = true
+                if micStatus == .authorized && !starting && !stopping && !recovery.userStopped && !autoBridgeAttempted {
+                    autoBridgeAttempted = true
+                    startBridge(for: resolved.id, name: resolved.name, uid: resolved.uid)
+                    return
+                }
+                routeStatus = "Ready to bridge → \(resolved.name)"
+                audioMessage = "Click Enable HDMI volume to forward audio to \(resolved.name)."
+            } else if candidates.count > 1 {
+                compatible = false
+                routeStatus = "Multiple displays found"
+                audioMessage = "Pick which monitor should receive FaderNest HDMI audio."
+            } else {
+                compatible = false
+                routeStatus = "No compatible display"
+                audioMessage = "Connect a 48 kHz stereo HDMI/DisplayPort display or choose another output in Sound Settings."
+            }
             return
+        }
+        availableDestinations = []
+        resolvedVirtualDestination = nil
+        if recovery.observeRoute(isVirtual: device != 0 && device == FNVirtual(),
+                                 isBridging: bridging,
+                                 isRecovering: recoveringBridge || stopping) {
+            autoBridgeAttempted = false
         }
         if let info = AudioOutputControl.currentOutput() {
             outputUID = info.uid

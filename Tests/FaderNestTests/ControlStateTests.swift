@@ -178,3 +178,72 @@ import Testing
     #expect(shouldTerminateImmediately(.alreadyRunning))
     #expect(shouldTerminateImmediately(.failed("permission denied")))
 }
+
+@Test func bridgeDestinationPrefersRememberedOrSoleCompatibleOutput() {
+    let a = BridgeCandidate(uid: "hdmi-a", name: "Display A")
+    let b = BridgeCandidate(uid: "hdmi-b", name: "Display B")
+    let empty = BridgeCandidate(uid: "", name: "Unnamed")
+    let dup1 = BridgeCandidate(uid: "same", name: "Display 1")
+    let dup2 = BridgeCandidate(uid: "same", name: "Display 2")
+
+    #expect(BridgeDestination.resolve(candidates: [], rememberedUID: "hdmi-a") == nil)
+    #expect(BridgeDestination.resolve(candidates: [empty], rememberedUID: "") == nil)
+    #expect(BridgeDestination.resolve(candidates: [dup1, dup2], rememberedUID: "same") == nil)
+    #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: nil) == a)
+    #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: "stale") == a)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "hdmi-b") == b)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "stale") == nil)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: nil) == nil)
+}
+
+@Test func recoveryPolicyPreventsRestartLoopsAndRespectsManualStop() {
+    var policy = RecoveryPolicy()
+    let first = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(first)
+    // Second consecutive interruption must not loop.
+    let second = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!second)
+
+    // Sustained healthy playback clears the retry limit.
+    for _ in 0..<RecoveryPolicy.healthyTicksToReset {
+        policy.recordHealthyTick()
+    }
+    let afterHealthy = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterHealthy)
+
+    // Explicit stop suppresses recovery until user restarts or leaves virtual device.
+    policy.userDidStop()
+    let afterManualStop = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!afterManualStop)
+    policy.userStarted()
+    let afterManualStart = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterManualStart)
+    policy.leftVirtualDevice()
+    let afterLeavingVirtual = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(afterLeavingVirtual)
+}
+
+@Test func recoveryRefreshAndTemporaryPhysicalRouteDoNotResetRetryBudget() {
+    var policy = RecoveryPolicy()
+    // First interruption consumes the single automatic retry.
+    let firstRetry = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(firstRetry)
+
+    // Temporary physical routing while recovery is starting must not reset the budget.
+    let resetDuringRecovery = policy.observeRoute(isVirtual: false, isBridging: false, isRecovering: true)
+    #expect(!resetDuringRecovery)
+
+    // Successful recovery runs refreshAudio() while actively bridging on the virtual device.
+    let resetOnVirtualBridge = policy.observeRoute(isVirtual: true, isBridging: true, isRecovering: false)
+    #expect(!resetOnVirtualBridge)
+
+    // Immediate second interruption before 10 healthy ticks must be blocked.
+    let secondRetry = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!secondRetry)
+
+    // Truly leaving the virtual device after stopping resets cleanly.
+    let resetAfterLeaving = policy.observeRoute(isVirtual: false, isBridging: false, isRecovering: false)
+    #expect(resetAfterLeaving)
+    let retryAfterFreshSession = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(retryAfterFreshSession)
+}
