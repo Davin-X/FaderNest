@@ -8,7 +8,7 @@ For Apple silicon and Intel Macs running macOS 14 or later. The app and optional
 - Control native output volume and supported DDC/CI monitor speakers.
 - Use F10–F12 on compatible fixed-volume HDMI and DisplayPort outputs with the optional driver. FaderNest remembers the last display and offers a picker for ambiguous destinations.
 - Recover from playback stalls without switching to direct HDMI. Disconnecting a monitor may move sound to the Mac speakers.
-- Check for releases and pre-releases manually in Settings.
+- Check for releases and pre-releases in Settings, automatically once a day or on demand.
 
 ### Before installing
 

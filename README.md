@@ -43,7 +43,7 @@ macOS dims built-in screens and controls speaker volume effortlessly, but leaves
 | **HDMI / DP software volume** | Optional `libASPL` virtual driver and aggregate bridge for single-stream stereo **48 kHz** HDMI or DisplayPort outputs with no input channels. |
 | **Monitor speakers** | Independent hardware slider whenever an external monitor answers validated DDC/CI speaker requests (`0x62`). |
 | **Menu bar & Dock** | Lives as a normal window, a menu bar popover, or menu-bar-only (**Keep in Menu Bar** / **Show in Dock**). |
-| **Manual updates** | **Settings → Check for Updates** checks GitHub only when you click it. Nothing downloads or installs on its own. |
+| **Updates** | Checks GitHub at most once a day while FaderNest runs (can be turned off in Settings) and when you click **Check for Updates**. Nothing downloads or installs on its own. |
 
 ## Install
 
@@ -114,7 +114,7 @@ FaderNest never records audio to disk. Because ad hoc signing changes on each re
 
 <sub>Use <kbd>Fn</kbd> if your top row sends standard function keys.</sub>
 
-- **Settings (<kbd>⚙️</kbd>):** Brightness step (`1%`–`10%`), link brightness, key mirroring, and manual update checks.
+- **Settings (<kbd>⚙️</kbd>):** Brightness step (`1%`–`10%`), link brightness, key mirroring, and automatic or manual update checks.
 - **Details (<kbd>ⓘ</kbd>):** Shows why hardware brightness or monitor speaker volume is unavailable on a display.
 - **Quit behavior:** Closing the window (`×` or <kbd>⌘</kbd><kbd>W</kbd>), <kbd>⌘</kbd><kbd>Q</kbd>, **Quit…**, or Dock **Quit** asks whether to **Keep in Menu Bar**, **Quit Completely**, or **Cancel**. macOS logout, restart, and shutdown skip the prompt and restore your output automatically.
 

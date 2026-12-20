@@ -64,4 +64,4 @@ To uninstall the optional virtual driver:
 
 ## Updates
 
-**Settings → Check for Updates** sends a single manual request to GitHub for up to 100 recent releases, including pre-releases. FaderNest compares numeric `X.Y.Z` or `vX.Y.Z` tags and labels newer pre-releases. Nothing is downloaded or installed automatically.
+FaderNest checks GitHub at most once a day while it runs (turn this off in Settings) and when you click **Settings → Check for Updates**. The request asks for up to 10 recent releases, including pre-releases. FaderNest compares numeric `X.Y.Z` or `vX.Y.Z` tags and labels newer pre-releases. Nothing is downloaded or installed automatically.

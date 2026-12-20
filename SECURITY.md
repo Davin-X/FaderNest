@@ -12,4 +12,4 @@ Include the affected version, macOS version, Mac architecture, reproduction step
 
 ## Scope
 
-FaderNest requests Microphone access only for the optional virtual HDMI audio bridge and Accessibility access only for optional brightness-key mirroring. Nothing downloads automatically; **Settings → Check for Updates** only reads the GitHub releases API. Release artifacts are signed and notarized with a Developer ID.
+FaderNest requests Microphone access only for the optional virtual HDMI audio bridge and Accessibility access only for optional brightness-key mirroring. Nothing downloads automatically; update checks (daily while the app runs, toggleable in Settings, or on demand) only read the GitHub releases API. Release artifacts are signed and notarized with a Developer ID.
