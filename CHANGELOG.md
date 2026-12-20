@@ -2,7 +2,7 @@
 
 ## v0.1.0 — Initial preview
 
-For Apple silicon Macs running macOS 26 or later. App build 1. Optional FaderNestAudio driver 1.0 (build 1).
+For Apple silicon and Intel Macs running macOS 14 or later. The app and optional audio driver are universal binaries. App build 1. Optional FaderNestAudio driver 1.0 (build 1).
 
 - Adjust built-in and external brightness from the window or menu bar. Link displays, mirror brightness keys and restore software dimming with ⌥⌘0.
 - Control native output volume and supported DDC/CI monitor speakers.
@@ -14,6 +14,6 @@ For Apple silicon Macs running macOS 26 or later. App build 1. Optional FaderNes
 
 Brightness and native volume work without the driver. HDMI software volume requires administrator approval for the driver, Microphone access and a single stereo 48 kHz display stream with no input. Other apps with input access may capture the virtual mix. Choose the physical monitor for initial setup. Selecting FaderNest HDMI while the app is closed produces silence.
 
-DDC/CI support varies by monitor and adapter. Identical monitors may use software dimming. Pause before stopping the bridge or quitting, since direct HDMI playback can be louder.
+DDC/CI support varies by monitor and adapter. On Intel Macs, external-monitor hardware DDC/CI brightness and speaker volume are unavailable in this release, so unsupported displays use software dimming. Identical monitors may also use software dimming. Pause before stopping the bridge or quitting, since direct HDMI playback can be louder.
 
 See the [setup and recovery guide](https://github.com/Davin-X/FaderNest/blob/v0.1.0/docs/guide.md) for permissions and driver removal.

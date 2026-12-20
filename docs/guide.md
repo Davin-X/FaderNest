@@ -1,5 +1,7 @@
 # Setup, Permissions, and Recovery
 
+FaderNest supports macOS 14 and later on Apple silicon and Intel. On Intel Macs, external monitor DDC/CI brightness and monitor speaker controls are not available yet. Unsupported external displays use software dimming. The HDMI audio driver is built for both architectures.
+
 ## HDMI / DisplayPort Software Volume
 
 1. The bridge requires **HDMI** or **DisplayPort** transport. Docks or hubs that expose audio as USB do not qualify.

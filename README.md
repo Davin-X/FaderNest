@@ -47,7 +47,7 @@ macOS dims built-in screens and controls speaker volume effortlessly, but leaves
 
 ## Quick start
 
-Needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are built for Apple silicon and Intel Macs.
+Needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness and speaker controls are not available yet. Unsupported displays use software dimming.
 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git
