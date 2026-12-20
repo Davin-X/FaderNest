@@ -38,7 +38,9 @@ struct ControlPanel: View {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()
             } label: {
-                Image(systemName: "gearshape").frame(width: 30, height: 30)
+                Image(systemName: "gearshape")
+                    .frame(width: 30, height: 30)
+                    .background(.quaternary, in: Circle())
             }
                 .buttonStyle(.plain).help("Settings and updates").accessibilityLabel("Settings")
             Button(action: controls.refresh) {
@@ -49,6 +51,7 @@ struct ControlPanel: View {
             }
             .buttonStyle(.plain)
             .help("Refresh displays and audio")
+            .accessibilityLabel("Refresh displays and audio")
         }
     }
 
@@ -294,9 +297,14 @@ private struct DisplayCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if display.brightnessMessage != nil || display.speakerVolumeMessage != nil {
-                    Button { showDetails.toggle() } label: { Image(systemName: "info.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(display.name) control details")
+                    Button { showDetails.toggle() } label: {
+                        Image(systemName: "info.circle")
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(showDetails ? "Hide control details" : "Show control details")
+                    .accessibilityLabel("\(display.name) control details")
                 }
             }
             HStack(spacing: 7) {
