@@ -84,6 +84,7 @@ final class ControlModel: ObservableObject {
     private var lastHDMIOutputUID = UserDefaults.standard.string(forKey: "lastHDMIOutputUID")
     private var lastPhysicalDevice: AudioDeviceID = 0
     private var recovery = RecoveryPolicy()
+    private var recoveringBridge = false
     private var autoBridgeAttempted = false
 
     @Published private(set) var bridging = false
@@ -148,8 +149,12 @@ final class ControlModel: ObservableObject {
             return
         }
         starting = true
+        recoveringBridge = isRecovery
         Task { [self] in
-            defer { starting = false }
+            defer {
+                starting = false
+                recoveringBridge = false
+            }
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
                 refreshAudio()
                 audioMessage = "Allow Microphone access for the virtual input in Privacy & Security."
@@ -187,6 +192,7 @@ final class ControlModel: ObservableObject {
             }
             lastPhysicalDevice = target
             if !isRecovery { recovery.userStarted() }
+            recoveringBridge = false
             bridging = true
             watchdog = Task { [weak self, bridge] in
                 while !Task.isCancelled {
@@ -366,8 +372,11 @@ final class ControlModel: ObservableObject {
         }
         availableDestinations = []
         resolvedVirtualDestination = nil
-        recovery.leftVirtualDevice()
-        autoBridgeAttempted = false
+        if recovery.observeRoute(isVirtual: device != 0 && device == FNVirtual(),
+                                 isBridging: bridging,
+                                 isRecovering: recoveringBridge) {
+            autoBridgeAttempted = false
+        }
         if let info = AudioOutputControl.currentOutput() {
             outputUID = info.uid
             if nativeMute != info.muted { nativeMute = info.muted }

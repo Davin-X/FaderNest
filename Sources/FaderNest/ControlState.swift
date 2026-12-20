@@ -131,6 +131,13 @@ struct RecoveryPolicy {
         healthyTicks = 0
     }
 
+    @discardableResult
+    mutating func observeRoute(isVirtual: Bool, isBridging: Bool, isRecovering: Bool) -> Bool {
+        guard !isVirtual, !isBridging, !isRecovering else { return false }
+        leftVirtualDevice()
+        return true
+    }
+
     mutating func recordHealthyTick() {
         healthyTicks += 1
         if healthyTicks >= Self.healthyTicksToReset {

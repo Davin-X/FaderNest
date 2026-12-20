@@ -222,3 +222,28 @@ import Testing
     let afterLeavingVirtual = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
     #expect(afterLeavingVirtual)
 }
+
+@Test func recoveryRefreshAndTemporaryPhysicalRouteDoNotResetRetryBudget() {
+    var policy = RecoveryPolicy()
+    // First interruption consumes the single automatic retry.
+    let firstRetry = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(firstRetry)
+
+    // Temporary physical routing while recovery is starting must not reset the budget.
+    let resetDuringRecovery = policy.observeRoute(isVirtual: false, isBridging: false, isRecovering: true)
+    #expect(!resetDuringRecovery)
+
+    // Successful recovery runs refreshAudio() while actively bridging on the virtual device.
+    let resetOnVirtualBridge = policy.observeRoute(isVirtual: true, isBridging: true, isRecovering: false)
+    #expect(!resetOnVirtualBridge)
+
+    // Immediate second interruption before 10 healthy ticks must be blocked.
+    let secondRetry = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(!secondRetry)
+
+    // Truly leaving the virtual device after stopping resets cleanly.
+    let resetAfterLeaving = policy.observeRoute(isVirtual: false, isBridging: false, isRecovering: false)
+    #expect(resetAfterLeaving)
+    let retryAfterFreshSession = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
+    #expect(retryAfterFreshSession)
+}
