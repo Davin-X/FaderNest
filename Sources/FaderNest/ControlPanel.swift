@@ -124,6 +124,14 @@ struct ControlPanel: View {
                 Button(controls.starting ? "Starting…" : "Enable HDMI volume") { controls.toggleBridge() }
                     .buttonStyle(.borderedProminent)
                     .disabled(controls.starting)
+            } else if !controls.bridging && !controls.stopping && !controls.starting && controls.availableDestinations.count > 1 {
+                Menu("Choose display…") {
+                    ForEach(controls.availableDestinations) { output in
+                        Button(output.name) { controls.selectBridgeDestination(output) }
+                    }
+                }
+                .controlSize(.small)
+                .fixedSize()
             }
             if controls.stopping {
                 Text("Restoring audio output…").font(.caption)

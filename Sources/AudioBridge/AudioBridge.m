@@ -55,12 +55,16 @@ static OSStatus render(AudioDeviceID device, const AudioTimeStamp *now,
     return noErr;
 }
 
-bool FNHealthy(void) {
-    uint64_t last = atomic_load_explicit(&lastRender, memory_order_relaxed);
-    if (!aggregate || !last || !stereo48(physical)) return false;
+bool FNAlive(AudioDeviceID device) {
+    if (!device) return false;
     AudioObjectPropertyAddress alive = { kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, 0 };
     UInt32 running = 0, size = sizeof running;
-    if (AudioObjectGetPropertyData(physical, &alive, 0, NULL, &size, &running) || !running) return false;
+    return !AudioObjectGetPropertyData(device, &alive, 0, NULL, &size, &running) && running;
+}
+
+bool FNHealthy(void) {
+    uint64_t last = atomic_load_explicit(&lastRender, memory_order_relaxed);
+    if (!aggregate || !last || !stereo48(physical) || !FNAlive(physical)) return false;
     mach_timebase_info_data_t scale;
     mach_timebase_info(&scale);
     return (double)(mach_absolute_time() - last) * scale.numer / scale.denom < 2000000000.0;
@@ -112,8 +116,10 @@ bool FNCompatible(AudioDeviceID device) {
 }
 
 OSStatus FNStart(AudioDeviceID output) {
-    if (aggregate || !output || output != FNDefault()) return -1;
     loop = FNVirtual();
+    AudioDeviceID current = FNDefault();
+    bool alreadyVirtual = loop && current == loop;
+    if (aggregate || !output || (!alreadyVirtual && output != current)) return -1;
     if (!loop || output == loop) return -2;
     if (!FNCompatible(output)) return -3;
     AudioObjectPropertyAddress addr = {kAudioDevicePropertyDeviceUID,
@@ -138,10 +144,15 @@ OSStatus FNStart(AudioDeviceID output) {
     if (!status) status = AudioDeviceStart(aggregate,proc);
     if (!status) {
         for (int i=0; i<100 && !atomic_load(&lastRender); i++) usleep(10000);
-        status = FNHealthy() && FNDefault()==output ? route(loop) : -5;
-        if (!status) {
-            for (int i=0; i<25 && FNDefault()==output; ++i) usleep(10000);
-            if (FNDefault() != loop) status = -5;
+        AudioDeviceID now = FNDefault();
+        if (!FNHealthy() || (now != output && now != loop)) {
+            status = -5;
+        } else if (now != loop) {
+            status = route(loop);
+            if (!status) {
+                for (int i=0; i<25 && FNDefault()==output; ++i) usleep(10000);
+                if (FNDefault() != loop) status = -5;
+            }
         }
     }
     if (status) FNStop();

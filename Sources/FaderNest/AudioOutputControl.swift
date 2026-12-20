@@ -10,6 +10,30 @@ enum AudioOutputControl {
         let muted: Bool?
     }
 
+    struct CompatibleOutput: Identifiable, Equatable {
+        let id: AudioDeviceID
+        let uid: String
+        let name: String
+    }
+
+    static func compatibleOutputs(filter: (AudioDeviceID) -> Bool) -> [CompatibleOutput] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices.filter(filter).map {
+            CompatibleOutput(id: $0,
+                             uid: deviceName($0, selector: kAudioDevicePropertyDeviceUID),
+                             name: deviceName($0, selector: kAudioObjectPropertyName))
+        }
+    }
+
     static func currentOutput() -> OutputInfo? {
         guard let device = defaultOutputDevice() else { return nil }
         let writableElements = writableVolumeElements(device)

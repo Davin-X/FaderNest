@@ -178,3 +178,15 @@ import Testing
     #expect(shouldTerminateImmediately(.alreadyRunning))
     #expect(shouldTerminateImmediately(.failed("permission denied")))
 }
+
+@Test func bridgeDestinationPrefersRememberedOrSoleCompatibleOutput() {
+    let a = BridgeCandidate(uid: "hdmi-a", name: "Display A")
+    let b = BridgeCandidate(uid: "hdmi-b", name: "Display B")
+
+    #expect(BridgeDestination.resolve(candidates: [], rememberedUID: "hdmi-a") == nil)
+    #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: nil) == a)
+    #expect(BridgeDestination.resolve(candidates: [a], rememberedUID: "stale") == a)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "hdmi-b") == b)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: "stale") == nil)
+    #expect(BridgeDestination.resolve(candidates: [a, b], rememberedUID: nil) == nil)
+}

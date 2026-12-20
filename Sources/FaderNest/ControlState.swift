@@ -86,3 +86,18 @@ extension DisplayControl {
         return merged
     }
 }
+
+struct BridgeCandidate: Equatable {
+    let uid: String
+    let name: String
+}
+
+enum BridgeDestination {
+    /// Choose the remembered compatible output if still connected, or the sole candidate.
+    static func resolve(candidates: [BridgeCandidate], rememberedUID: String?) -> BridgeCandidate? {
+        if let rememberedUID, let match = candidates.first(where: { $0.uid == rememberedUID }) {
+            return match
+        }
+        return candidates.count == 1 ? candidates.first : nil
+    }
+}
