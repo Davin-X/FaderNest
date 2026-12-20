@@ -247,3 +247,30 @@ import Testing
     let retryAfterFreshSession = policy.shouldAutoRecover(interrupted: true, deviceReady: true, micAuthorized: true)
     #expect(retryAfterFreshSession)
 }
+
+@Test func unplugFallsBackButLiveMonitorRetryNeverBypassesGain() {
+    let fallback = { UInt32(42) }
+    #expect(RecoveryPolicy.stopDestination(target: 7, alive: false, interrupted: true, fallback: fallback) == 42)
+    #expect(RecoveryPolicy.stopDestination(target: 7, alive: false, interrupted: false, fallback: fallback) == 42)
+    #expect(RecoveryPolicy.stopDestination(target: 7, alive: true, interrupted: true, fallback: fallback) == 0)
+    #expect(RecoveryPolicy.stopDestination(target: 7, alive: true, interrupted: false, fallback: fallback) == 7)
+    #expect(RecoveryPolicy.stopDestination(target: 0, alive: false, interrupted: false, fallback: fallback) == 0)
+}
+
+@Test func updateCheckIncludesPublishedPreviewsAndSortsNumerically() throws {
+    let json = """
+    [{"tag_name":"v0.10.0","prerelease":true,"draft":false},
+     {"tag_name":"0.9.0","prerelease":false,"draft":false},
+     {"tag_name":"v2.0.0","prerelease":true,"draft":true},
+     {"tag_name":"v3.0.0-beta","prerelease":true,"draft":false}]
+    """
+    let releases = try JSONDecoder().decode([PublishedRelease].self, from: Data(json.utf8))
+    let newest = PublishedRelease.newest(in: releases)
+    #expect(newest?.version == "0.10.0")
+    #expect(newest?.prerelease == true)
+    #expect(PublishedRelease.newest(in: []) == nil)
+}
+
+@Test func unplugWithoutBuiltInOutputDoesNotChooseAnotherMonitor() {
+    #expect(RecoveryPolicy.stopDestination(target: 7, alive: false, interrupted: true, fallback: { 0 }) == 0)
+}

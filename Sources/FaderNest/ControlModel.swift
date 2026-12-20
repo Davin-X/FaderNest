@@ -148,6 +148,7 @@ final class ControlModel: ObservableObject {
             audioMessage = "Install FaderNestAudio.pkg and restart your Mac first."
             return
         }
+        let expectedDefault = FNDefault()
         starting = true
         recoveringBridge = isRecovery
         Task { [self] in
@@ -163,13 +164,14 @@ final class ControlModel: ObservableObject {
             guard !shuttingDown else { return }
             let nowDefault = FNDefault()
             let loopID = FNVirtual()
-            guard target != 0, (nowDefault == target || (loopID != 0 && nowDefault == loopID)) else {
+            guard target != 0, nowDefault == expectedDefault,
+                  ((!isRecovery && nowDefault == target) || (loopID != 0 && nowDefault == loopID)) else {
                 refreshAudio()
                 audioMessage = "The output changed. Select your display and enable HDMI volume again."
                 return
             }
             destination = name
-            let work = Task { await bridge.start(target) }
+            let work = Task { await bridge.start(target, expectedDefault: nowDefault) }
             startup = work
             let status = await work.value
             startup = nil
@@ -289,6 +291,8 @@ final class ControlModel: ObservableObject {
     private func stopBridge(interrupted: Bool = false, userInitiated: Bool = false) {
         guard !stopping else { return }
         if userInitiated { recovery.userDidStop() }
+        // Only the bounded watchdog retry may restart an interrupted bridge.
+        if interrupted { autoBridgeAttempted = true }
         watchdog?.cancel()
         stopping = true
         bridging = false
@@ -296,11 +300,11 @@ final class ControlModel: ObservableObject {
         let recoverName = destination
         let recoverUID = lastHDMIOutputUID ?? ""
         Task {
-            let restored = await bridge.stop()
+            let restored = await bridge.stop(interrupted: interrupted)
             stopping = false
             guard !shuttingDown else { return }
-            let ready = recoverTarget != 0 && FNAlive(recoverTarget) &&
-                FNCompatible(recoverTarget) && FNDefault() == recoverTarget
+            let loopID = FNVirtual()
+            let ready = loopID != 0 && FNDefault() == loopID && FNAlive(recoverTarget) && FNCompatible(recoverTarget)
             if recovery.shouldAutoRecover(interrupted: interrupted, deviceReady: ready, micAuthorized: micStatus == .authorized) {
                 startBridge(for: recoverTarget, name: recoverName, uid: recoverUID, isRecovery: true)
                 return
@@ -308,7 +312,7 @@ final class ControlModel: ObservableObject {
             refreshAudio()
             if !restored {
                 audioMessage = "Could not restore playback. Choose a physical output in Sound Settings."
-            } else if interrupted {
+            } else if interrupted && FNDefault() == FNVirtual() {
                 audioMessage = "Display playback stopped. Check the connection and enable volume again."
             }
         }
@@ -330,7 +334,7 @@ final class ControlModel: ObservableObject {
         micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
         let device = FNDefault()
         if bridging && device != FNVirtual() {
-            stopBridge()
+            stopBridge(interrupted: true)
             return
         }
         if observation?.device != device {
@@ -537,7 +541,24 @@ private actor PlaybackBridge {
     private init() {}
     private let queue = DispatchSerialQueue(label: "com.fadernest.playback")
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
-    func start(_ target: AudioDeviceID) -> OSStatus { FNStart(target) }
-    func stop() -> Bool { FNStop() }
+    private var activeTarget: AudioDeviceID = 0
+
+    func start(_ target: AudioDeviceID, expectedDefault: AudioDeviceID) -> OSStatus {
+        let status = FNStart(target, expectedDefault)
+        if status == 0 { activeTarget = target }
+        return status
+    }
+
+    func stop(interrupted: Bool = false) -> Bool {
+        defer { activeTarget = 0 }
+        let alive = FNAlive(activeTarget)
+        let destination = RecoveryPolicy.stopDestination(
+            target: activeTarget, alive: alive, interrupted: interrupted,
+            fallback: { AudioOutputControl.builtInOutput() ?? 0 })
+        guard FNStop(destination) else { return false }
+        if activeTarget == 0 || alive { return true }
+        let selected = FNDefault()
+        return selected != 0 && selected != FNVirtual() && selected != activeTarget
+    }
     func healthy() -> Bool { FNHealthy() }
 }

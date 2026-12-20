@@ -31,7 +31,7 @@ Adjust every connected display from a window or the menu bar, and use <kbd>F10</
 
 macOS dims built-in screens and controls speaker volume effortlessly, but leaves most external HDMI monitors stuck with split controls and no working <kbd>F10</kbd>–<kbd>F12</kbd> volume keys. FaderNest puts brightness, monitor speaker volume, and system audio in one place—and adds an optional virtual driver so fixed-volume stereo HDMI displays respond to your volume slider and keyboard again.
 
-<sub>No published release yet. Local builds are ad hoc signed, and the optional audio driver installer requires administrator approval.</sub>
+<sub><a href="CHANGELOG.md">Release notes</a>. Local builds are ad hoc signed, and the optional audio driver installer requires administrator approval.</sub>
 
 ## Features
 
@@ -57,7 +57,7 @@ cd FaderNest
 open FaderNest.app
 ```
 
-Open the app with `open` or Finder so macOS grants permissions to **FaderNest**, not your terminal. If your default Command Line Tools SDK is missing `SwiftUIMacros`, pass a matching SDK explicitly:
+Open the app with `open` or Finder so macOS grants permissions to **FaderNest**, not your terminal. The scripts prefer the standalone macOS 26.5 SDK when installed with Command Line Tools. If your default SDK is missing `SwiftUIMacros`, pass a matching SDK explicitly:
 
 ```sh
 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/test.sh
@@ -109,7 +109,7 @@ FaderNest never records audio to disk. Because ad hoc signing changes on each re
 - **Pause before quitting or stopping.** Returning to a fixed-volume HDMI output removes software attenuation, so direct playback can be louder.
 - **10% dimming floor.** Software dimming never blacks out a screen, and saved color tables are restored on quit or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>0</kbd>.
 - **Identical monitors protected.** Two displays with the same vendor and model IDs have DDC/CI disabled so FaderNest never edits the wrong monitor.
-- **Watchdog recovery.** If HDMI playback stalls or the display disconnects, the bridge stops and attempts to restore your physical output.
+- **Watchdog recovery.** A stall allows one retry while keeping software volume in the audio path. Unplugging HDMI preserves a new system output or falls back to built-in audio when available. Check the speaker volume before disconnecting.
 - **Easy removal.** Quit completely, switch outputs, trash only `/Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver`, restart CoreAudio, and delete `FaderNest.app`.
 
 ## Project
@@ -120,7 +120,7 @@ Sources/AudioBridge/   Private aggregate device & real-time IOProc
 Driver/                CoreAudio HAL virtual device (libASPL) + FrameRing.hpp
 Tests/                 Swift unit tests + standalone C++ FrameRing test
 Resources/             Info.plist, hardened-runtime entitlements, app icon
-scripts/               test.sh, build-driver.sh, build-icon.sh, package-app.sh
+scripts/               Tests, local builds and release packaging
 docs/                  Setup guide and architecture/release checklist
 ```
 

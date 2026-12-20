@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/sdk.sh
 lib=.build/libASPL
 rev=633e0f70203edd87d320fc5a3cae901e1363aac5
 mkdir -p .build

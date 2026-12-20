@@ -101,7 +101,7 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </div>
         <h3>Safe bridge &amp; quit</h3>
-        <p>A 2-second watchdog tears down the HDMI bridge if playback stalls, and quitting restores your original output and colors.</p>
+        <p>If playback stalls, FaderNest retries once without switching to direct HDMI. Unplugging the display can move sound to the Mac speakers.</p>
       </div>
     </div>
   </section>
@@ -129,7 +129,7 @@
       <ol class="steps">
         <li><span>In <b>Audio MIDI Setup</b>, set the physical display output to <b>stereo, 48,000 Hz</b> (one output stream, zero inputs).</span></li>
         <li><span>Install <code class="inline-code">.build/FaderNestAudio.pkg</code> (admin required), then restart your Mac or run <code class="inline-code">sudo killall coreaudiod</code>.</span></li>
-        <li><span>In <b>System Settings → Sound → Output</b>, choose the <b>physical monitor</b> (do not pick <em>FaderNest HDMI</em> manually).</span></li>
+        <li><span>In <b>System Settings → Sound → Output</b>, choose the <b>physical monitor</b> for first-time setup. With FaderNest running and Microphone access granted, you can also select <em>FaderNest HDMI</em> to reconnect or choose a display.</span></li>
         <li><span>Click <b>Enable HDMI volume</b> in FaderNest and allow Microphone access for the virtual stereo input.</span></li>
         <li><span>Wait for <b>Software volume</b> beside the display name. Pause loud audio before stopping or quitting completely.</span></li>
       </ol>
@@ -142,7 +142,7 @@
         <div class="section-head" style="margin-bottom:1.2rem">
           <p class="eyebrow">Build from source</p>
           <h2>Up and running in a minute</h2>
-          <p>No signed release is published yet. Build locally on Apple silicon with macOS 26+ and Swift 6.3+.</p>
+          <p>Build locally on Apple silicon with macOS 26+ and Swift 6.3+.</p>
         </div>
         <div class="perms">
           <div class="perm">
@@ -200,7 +200,7 @@ open FaderNest.app</code></pre>
       <details><summary>Does quitting restore HDMI audio safely?</summary><p>Closing the window, pressing <kbd>⌘</kbd><kbd>Q</kbd>, clicking <b>Quit…</b>, or choosing Dock <b>Quit</b> prompts for <b>Keep in Menu Bar</b>, <b>Quit Completely</b>, or <b>Cancel</b>. Choosing Quit Completely restores your original audio output and saved color tables. macOS logout, restart, and shutdown skip the prompt automatically.</p></details>
       <details><summary>Why is my monitor stuck on software dimming?</summary><p>Some cables, docks, and adapters only pass EDID (display identification) and block DDC/CI writes. Check the monitor OSD for a DDC/CI setting, or try a direct USB-C to DisplayPort cable.</p></details>
       <details><summary>Why does the app look identical in the menu bar and Dock window?</summary><p>Both render the same custom SwiftUI fader sliders instead of AppKit’s <code class="inline-code">NSSlider</code>, so orange brightness and teal volume tracks never fade when the menu bar popover isn’t focused.</p></details>
-      <details><summary>Does FaderNest phone home?</summary><p>Never automatically. Only clicking <b>Settings → Check for Updates</b> sends a single request to GitHub’s latest public release endpoint. Nothing downloads or installs itself.</p></details>
+      <details><summary>Does FaderNest phone home?</summary><p>Never automatically. Only clicking <b>Settings → Check for Updates</b> sends a single request to GitHub for recent releases, including pre-releases. Nothing downloads or installs itself.</p></details>
     </div>
   </section>
 </main>
