@@ -88,6 +88,8 @@ struct SettingsPlacement: NSViewRepresentable {
         frame.origin = NSPoint(x: (visible.midX - frame.width / 2).rounded(),
                                y: (visible.midY - frame.height / 2).rounded())
         window.setFrame(window.constrainFrameRect(frame, to: screen), display: true)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     final class Anchor: NSView {

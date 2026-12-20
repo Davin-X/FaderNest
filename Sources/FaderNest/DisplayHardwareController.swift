@@ -52,9 +52,9 @@ actor DisplayHardwareController {
                 brightness: level,
                 brightnessMode: mode,
                 speakerVolume: volume,
-                brightnessMessage: recovered ? nil : "Software dimming at 100% leaves the backlight unchanged.",
+                brightnessMessage: recovered ? nil : "Software dimming scales the color table (10% min, backlight unchanged; ⌥⌘0 restores it). If this monitor supports DDC/CI, check its OSD menu and cable/adapter.",
                 speakerVolumeMessage: !info.isBuiltin && volume == nil
-                    ? "Hardware speaker control unavailable. Software audio volume is separate."
+                    ? "Hardware speaker control unavailable over DDC/CI (cable/adapter may block it, or monitor lacks VCP 0x62). Software audio volume is separate."
                     : nil
             )
         }

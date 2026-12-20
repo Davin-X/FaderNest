@@ -141,3 +141,40 @@ import Testing
     let reset = await hardware.setBrightness(1, displayID: id, resetOnly: true)
     #expect(reset.message == "Software dimming is already off.")
 }
+
+@Test func singleInstanceLockDetectsContentionAndReleases() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fadernest-lock-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let lockURL = dir.appendingPathComponent("test.lock")
+
+    let first = SingleInstanceLock(url: lockURL)
+    #expect(first.result == .acquired)
+
+    let second = SingleInstanceLock(url: lockURL)
+    #expect(second.result == .alreadyRunning)
+
+    first.release()
+    let third = SingleInstanceLock(url: lockURL)
+    #expect(third.result == .acquired)
+}
+
+@Test func singleInstanceLockFailsClosedWhenPathInvalid() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("fadernest-notdir-\(UUID().uuidString)")
+    try Data("x".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+
+    // Parent path is a regular file, so directory creation / open must fail closed.
+    let invalid = SingleInstanceLock(url: file.appendingPathComponent("child.lock"))
+    if case .failed(let reason) = invalid.result {
+        #expect(!reason.isEmpty)
+    } else {
+        Issue.record("Expected .failed, got \(invalid.result)")
+    }
+}
+
+@Test func blockedLaunchesTerminateImmediately() {
+    #expect(!shouldTerminateImmediately(nil))
+    #expect(!shouldTerminateImmediately(.acquired))
+    #expect(shouldTerminateImmediately(.alreadyRunning))
+    #expect(shouldTerminateImmediately(.failed("permission denied")))
+}

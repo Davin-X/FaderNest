@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 @main
@@ -54,7 +55,9 @@ private struct WindowHook: NSViewRepresentable {
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
-    let controls = ControlModel()
+    private let instanceLock = SingleInstanceLock()
+    let controls: ControlModel
+    private var blockedLaunch: SingleInstanceLock.Result?
     private var quitting = false
     private var askingExit = false
     private var poweringOff = false
@@ -69,7 +72,43 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func requestExit() { controls.requestExit() }
     @objc private func handlePowerOff() { poweringOff = true }
 
+    override init() {
+        let result = instanceLock.result
+        blockedLaunch = result == .acquired ? nil : result
+        controls = ControlModel(startImmediately: result == .acquired)
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let blockedLaunch {
+            let alert = NSAlert()
+            let other: NSRunningApplication?
+            switch blockedLaunch {
+            case .alreadyRunning:
+                other = NSRunningApplication
+                    .runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.fadernest.app")
+                    .first { $0 != .current }
+                alert.messageText = "FaderNest is already running"
+                if let path = other?.bundleURL?.path {
+                    alert.informativeText = "Another copy is already open at \(path). Quit it first to avoid audio or brightness conflicts."
+                } else {
+                    alert.informativeText = "Another copy of FaderNest is already open. Quit it first to avoid audio or brightness conflicts."
+                }
+            case .failed(let reason):
+                other = nil
+                alert.messageText = "Could not start FaderNest safely"
+                alert.informativeText = "FaderNest could not acquire its single-instance lock (\(reason)). Close other copies and check permissions for ~/Library/Caches."
+            case .acquired:
+                return
+            }
+            alert.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            // Reactivate the original copy after dismissing the alert so focus returns cleanly.
+            other?.activate(options: .activateAllWindows)
+            NSApp.terminate(nil)
+            return
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(handlePowerOff),
@@ -87,12 +126,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        guard blockedLaunch == nil else { return }
         controls.checkKeyAccess()
+        controls.refreshPermissions()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if shouldTerminateImmediately(blockedLaunch) { return .terminateNow }
         guard !quitting else { return .terminateLater }
         if !poweringOff {
             guard !askingExit else { return .terminateCancel }
@@ -138,4 +180,56 @@ extension ControlModel {
 
 func isMainCloseShortcut(_ key: String?, flags: NSEvent.ModifierFlags) -> Bool {
     flags.intersection([.command, .option, .control, .shift]) == .command && key?.lowercased() == "w"
+}
+
+func shouldTerminateImmediately(_ blockedLaunch: SingleInstanceLock.Result?) -> Bool {
+    guard let blockedLaunch else { return false }
+    return blockedLaunch != .acquired
+}
+
+final class SingleInstanceLock {
+    enum Result: Equatable {
+        case acquired
+        case alreadyRunning
+        case failed(String)
+    }
+
+    private var fd: Int32 = -1
+    let result: Result
+
+    static var defaultURL: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return caches.appendingPathComponent("com.fadernest.app.lock")
+    }
+
+    init(url: URL = SingleInstanceLock.defaultURL) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            result = .failed(error.localizedDescription)
+            return
+        }
+        let descriptor = open(url.path, O_CREAT | O_RDWR, 0o600)
+        guard descriptor >= 0 else {
+            result = .failed(String(cString: strerror(errno)))
+            return
+        }
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            fd = descriptor
+            result = .acquired
+        } else {
+            let code = errno
+            close(descriptor)
+            result = (code == EWOULDBLOCK || code == EAGAIN) ? .alreadyRunning : .failed(String(cString: strerror(code)))
+        }
+    }
+
+    func release() {
+        guard fd >= 0 else { return }
+        close(fd)
+        fd = -1
+    }
+
+    deinit { release() }
 }
