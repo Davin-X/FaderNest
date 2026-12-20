@@ -3,9 +3,9 @@ import PackageDescription
 
 let package = Package(
     name: "FaderNest",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("14.0")],
     dependencies: [
-        .package(url: "https://github.com/taketaku/MacBrightnessKit", from: "0.1.0")
+        .package(path: "Vendor/MacBrightnessKit")
     ],
     targets: [
         .target(name: "AudioBridge"),

@@ -10,15 +10,18 @@ if [ -n "${INSTALLER_SIGN_IDENTITY:-}" ]; then
     set -- --sign "$INSTALLER_SIGN_IDENTITY"
 fi
 pkgbuild "$@" --root .build/FaderNestAudio.driver --install-location /Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver --ownership recommended --identifier com.fadernest.driver --version 1 .build/FaderNestAudio.pkg
-swift build -c release --disable-automatic-resolution
+swift build -c release --disable-automatic-resolution --triple arm64-apple-macosx14.0 --scratch-path .build/release-arm64
+swift build -c release --disable-automatic-resolution --triple x86_64-apple-macosx14.0 --scratch-path .build/release-x86_64
 mkdir -p "$app/Contents/MacOS"
 sh scripts/build-icon.sh
 mkdir -p "$app/Contents/Resources"
 cp .build/FaderNest.icns "$app/Contents/Resources/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-bin_dir="$(swift build -c release --show-bin-path)"
-cp "$bin_dir/FaderNest" "$app/Contents/MacOS/FaderNest"
+lipo -create \
+    .build/release-arm64/out/Products/Release/FaderNest \
+    .build/release-x86_64/out/Products/Release/FaderNest \
+    -output "$app/Contents/MacOS/FaderNest"
 codesign --force --options runtime --entitlements Resources/FaderNest.entitlements --sign "${APP_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 codesign -d --entitlements - --xml "$app" > .build/signed-entitlements.plist
