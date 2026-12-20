@@ -261,6 +261,12 @@ final class ControlModel: ObservableObject {
         }
     }
 
+    func refreshPermissions() {
+        guard !shuttingDown else { return }
+        let updated = AVCaptureDevice.authorizationStatus(for: .audio)
+        if micStatus != updated { micStatus = updated }
+    }
+
     func refreshAudio() {
         guard !shuttingDown else { return }
         driverInstalled = FNVirtual() != 0

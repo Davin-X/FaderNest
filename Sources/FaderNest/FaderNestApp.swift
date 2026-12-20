@@ -57,7 +57,7 @@ private struct WindowHook: NSViewRepresentable {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let instanceLock = SingleInstanceLock()
     let controls: ControlModel
-    private var isDuplicate: Bool
+    private var blockedLaunch: SingleInstanceLock.Result?
     private var quitting = false
     private var askingExit = false
     private var poweringOff = false
@@ -73,28 +73,39 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handlePowerOff() { poweringOff = true }
 
     override init() {
-        let duplicate = !instanceLock.acquired
-        isDuplicate = duplicate
-        controls = ControlModel(startImmediately: !duplicate)
+        let result = instanceLock.result
+        blockedLaunch = result == .acquired ? nil : result
+        controls = ControlModel(startImmediately: result == .acquired)
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if isDuplicate {
-            let other = NSRunningApplication
-                .runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.fadernest.app")
-                .first { $0 != .current }
-            other?.activate(options: .activateAllWindows)
+        if let blockedLaunch {
             let alert = NSAlert()
-            alert.messageText = "FaderNest is already running"
-            if let path = other?.bundleURL?.path {
-                alert.informativeText = "Another copy is already open at \(path). Quit it first to avoid audio or brightness conflicts."
-            } else {
-                alert.informativeText = "Another copy of FaderNest is already open. Quit it first to avoid audio or brightness conflicts."
+            let other: NSRunningApplication?
+            switch blockedLaunch {
+            case .alreadyRunning:
+                other = NSRunningApplication
+                    .runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.fadernest.app")
+                    .first { $0 != .current }
+                alert.messageText = "FaderNest is already running"
+                if let path = other?.bundleURL?.path {
+                    alert.informativeText = "Another copy is already open at \(path). Quit it first to avoid audio or brightness conflicts."
+                } else {
+                    alert.informativeText = "Another copy of FaderNest is already open. Quit it first to avoid audio or brightness conflicts."
+                }
+            case .failed(let reason):
+                other = nil
+                alert.messageText = "Could not start FaderNest safely"
+                alert.informativeText = "FaderNest could not acquire its single-instance lock (\(reason)). Close other copies and check permissions for ~/Library/Caches."
+            case .acquired:
+                return
             }
             alert.addButton(withTitle: "OK")
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
+            // Reactivate the original copy after dismissing the alert so focus returns cleanly.
+            other?.activate(options: .activateAllWindows)
             NSApp.terminate(nil)
             return
         }
@@ -115,14 +126,15 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        guard !isDuplicate else { return }
+        guard blockedLaunch == nil else { return }
         controls.checkKeyAccess()
+        controls.refreshPermissions()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if isDuplicate { return .terminateNow }
+        if shouldTerminateImmediately(blockedLaunch) { return .terminateNow }
         guard !quitting else { return .terminateLater }
         if !poweringOff {
             guard !askingExit else { return .terminateCancel }
@@ -170,31 +182,54 @@ func isMainCloseShortcut(_ key: String?, flags: NSEvent.ModifierFlags) -> Bool {
     flags.intersection([.command, .option, .control, .shift]) == .command && key?.lowercased() == "w"
 }
 
-private final class SingleInstanceLock {
-    private var fd: Int32 = -1
-    let acquired: Bool
+func shouldTerminateImmediately(_ blockedLaunch: SingleInstanceLock.Result?) -> Bool {
+    guard let blockedLaunch else { return false }
+    return blockedLaunch != .acquired
+}
 
-    init() {
+final class SingleInstanceLock {
+    enum Result: Equatable {
+        case acquired
+        case alreadyRunning
+        case failed(String)
+    }
+
+    private var fd: Int32 = -1
+    let result: Result
+
+    static var defaultURL: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        try? FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
-        let lockPath = caches.appendingPathComponent("com.fadernest.app.lock").path
-        let descriptor = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        return caches.appendingPathComponent("com.fadernest.app.lock")
+    }
+
+    init(url: URL = SingleInstanceLock.defaultURL) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            result = .failed(error.localizedDescription)
+            return
+        }
+        let descriptor = open(url.path, O_CREAT | O_RDWR, 0o600)
         guard descriptor >= 0 else {
-            // Do not block launch if the lock directory is unwritable.
-            acquired = true
+            result = .failed(String(cString: strerror(errno)))
             return
         }
         if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
             fd = descriptor
-            acquired = true
+            result = .acquired
         } else {
+            let code = errno
             close(descriptor)
-            acquired = false
+            result = (code == EWOULDBLOCK || code == EAGAIN) ? .alreadyRunning : .failed(String(cString: strerror(code)))
         }
     }
 
-    deinit {
-        if fd >= 0 { close(fd) }
+    func release() {
+        guard fd >= 0 else { return }
+        close(fd)
+        fd = -1
     }
+
+    deinit { release() }
 }
