@@ -8,7 +8,7 @@ permissions:
 jobs:
   macos:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
@@ -16,4 +16,10 @@ jobs:
         with:
           persist-credentials: false
       - run: ./scripts/test.sh
+      - uses: actions/checkout@v4
+        with:
+          repository: gavv/libASPL
+          ref: 633e0f70203edd87d320fc5a3cae901e1363aac5
+          path: .build/libASPL
+          persist-credentials: false
       - run: ./scripts/release.sh preview

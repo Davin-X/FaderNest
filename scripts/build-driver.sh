@@ -14,5 +14,14 @@ out=.build/FaderNestAudio.driver/Contents
 mkdir -p "$out/MacOS" "$out/Resources"
 cp Driver/Info.plist "$out/"
 cp "$lib"/LICENSE* "$out/Resources/"
-clang++ -std=c++20 -O2 -mmacosx-version-min=26.0 -bundle -I"$lib/include" -I"$lib/src" Driver/Driver.cpp "$lib"/src/*.cpp -framework CoreAudio -framework CoreFoundation -framework Foundation -o "$out/MacOS/FaderNestAudio"
+tmp=.build/FaderNestAudio-universal
+mkdir -p "$tmp"
+for arch in arm64 x86_64; do
+    clang++ -std=c++20 -O2 -arch "$arch" -mmacosx-version-min=14.0 -bundle \
+        -I"$lib/include" -I"$lib/src" Driver/Driver.cpp "$lib"/src/*.cpp \
+        -framework CoreAudio -framework CoreFoundation -framework Foundation \
+        -o "$tmp/FaderNestAudio-$arch"
+done
+lipo -create "$tmp/FaderNestAudio-arm64" "$tmp/FaderNestAudio-x86_64" -output "$out/MacOS/FaderNestAudio"
+rm -rf "$tmp"
 codesign --force --options runtime -s "${APP_SIGN_IDENTITY:--}" .build/FaderNestAudio.driver

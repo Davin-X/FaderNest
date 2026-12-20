@@ -8,6 +8,7 @@
 - **Virtual HDMI driver (`Driver/Driver.cpp`, `Driver/FrameRing.hpp`):** Uses pinned `libASPL` to expose a stereo 48 kHz signed 16-bit PCM output with volume/mute controls and a loopback input (`com.fadernest.hdmi`). `FrameRing` is a lock-free epoch-tagged ring buffer delaying frames by 4,096 samples (~85 ms at 48 kHz) so gaps never replay stale audio.
 - **Audio bridge (`Sources/AudioBridge/AudioBridge.m`, `PlaybackBridge` actor):** A serial executor owns all lifecycle calls (`FNStart`, `FNStop`, `FNHealthy`). `FNCompatible` requires HDMI or DisplayPort transport, 48 kHz float stereo, exactly one output stream, and zero input streams. `FNStart` creates a private aggregate device with the physical display as clock source and drift compensation on the virtual device, waits for healthy stereo callbacks, and then routes default output to the virtual device. The watchdog checks every two seconds. A stall keeps the virtual route for one retry. Ten healthy ticks replenish the retry budget. A disconnected display triggers built-in output fallback only if another output has not taken over.
 - **Quit lifecycle (`FaderNestApp.swift`):** All user quit/close triggers (`×`, `⌘W`, `⌘Q`, **Quit…**, Dock Quit) route through `applicationShouldTerminate` with a re-entrancy guard. `NSWorkspace.willPowerOffNotification` bypasses the prompt during macOS logout, restart, or shutdown.
+- **Compatibility:** The app and HDMI audio driver target macOS 14 and ship arm64 and x86_64 slices. MacBrightnessKit’s Apple silicon IOAVService DDC path is unavailable on Intel. External Intel monitor brightness and speaker controls therefore fall back or remain unavailable until a framebuffer I2C backend is implemented.
 - **Privacy & network:** `Resources/FaderNest.entitlements` grants `com.apple.security.device.audio-input` under hardened runtime. The virtual input is used purely for real-time playback forwarding (no file recording). GitHub is contacted only when the user clicks **Check for Updates**.
 
 ## Building and Testing
@@ -38,7 +39,7 @@ export INSTALLER_SIGN_IDENTITY="Developer ID Installer: Your Name (TEAMID)"
 ./scripts/package-app.sh
 ```
 
-The local packaging script does not publish or notarize. For a complete release candidate, start with a clean Apple silicon checkout and run `./scripts/test.sh`. CI uses Xcode 26.5. With standalone Command Line Tools, the scripts prefer the installed macOS 26.5 SDK unless SDKROOT is set.
+The local packaging script does not publish or notarize. For a complete release candidate, start with a clean macOS 14 or later checkout and run `./scripts/test.sh`. CI uses Xcode 26.5 and compiles both universal architecture slices. With standalone Command Line Tools, the scripts prefer the installed macOS 26.5 SDK unless SDKROOT is set. Both app slices target macOS 14. The driver is built for arm64 and x86_64. Intel external-monitor DDC/CI is not implemented yet, so software dimming is the fallback there.
 
 - Run `./scripts/release.sh preview` for local testing. It ignores signing identities and produces an ad hoc app and unsigned installer. Keep these artifacts private.
 - For public distribution, export both identities above and set `NOTARY_PROFILE` to a previously configured notarytool Keychain profile. Run `./scripts/release.sh distribution` to sign, submit the app ZIP and installer to Apple, staple tickets, verify Gatekeeper acceptance and rebuild the ZIP with its stapled app.
@@ -54,5 +55,5 @@ The local packaging script does not publish or notarize. For a complete release 
 - [ ] Verify all exit paths: `×`, `⌘W` (with and without Caps Lock), `⌘Q`, **Quit…**, Dock Quit, **Keep in Menu Bar**, **Show in Dock**, **Cancel**, **Quit Completely**, and macOS logout without a modal alert.
 - [ ] Test multi-display setups: identical vendor/model displays, DDC/CI disabled, software dimming minimum (10%), `⌥⌘0` color-table restore, and VoiceOver navigation across three displays.
 - [ ] Measure end-to-end latency and dropout behavior before tuning `FrameRing`'s 4,096-frame delay (~85 ms).
-- [ ] Replace ad hoc signing with Developer ID Application + Installer signing, notarize, staple, and confirm Gatekeeper acceptance on a separate Mac.
+- [ ] Build and test on macOS 14 and 15, Apple silicon and Intel. Confirm brightness, output routing and HDMI audio. Intel monitor DDC currently falls back to software dimming.
 - [ ] Confirm version/build numbers in `Resources/Info.plist`, `Driver/Info.plist`, `THIRD_PARTY_NOTICES.md`, and release notes.

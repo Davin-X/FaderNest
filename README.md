@@ -10,8 +10,8 @@ Adjust every connected display from a window or the menu bar, and use <kbd>F10</
 
 [**Website**](https://davin-x.github.io/FaderNest/) · [Features](#features) · [Quick start](#quick-start) · [HDMI audio](#hdmi-audio) · [Permissions](#permissions) · [Using it](#using-it) · [Safety](#safety-and-recovery)
 
-![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111111?logo=apple)
-![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-1f2937)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
+![Universal](https://img.shields.io/badge/Apple%20silicon%20%26%20Intel-universal-1f2937)
 ![Swift 6.3+](https://img.shields.io/badge/Swift-6.3%2B-F05138?logo=swift&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-11a08a)](LICENSE)
 ![Development preview](https://img.shields.io/badge/status-development%20preview-d97706)
@@ -47,7 +47,7 @@ macOS dims built-in screens and controls speaker volume effortlessly, but leaves
 
 ## Quick start
 
-Needs **macOS 26+** on Apple silicon, with **Swift 6.3+** and a compatible macOS SDK.
+Needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness and speaker controls are not available yet. Unsupported displays use software dimming.
 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git
@@ -64,7 +64,7 @@ SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/test.s
 SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ./scripts/package-app.sh
 ```
 
-Brightness, monitor speaker DDC/CI, and ordinary CoreAudio volume all work without installing any driver.
+Brightness, monitor speaker DDC/CI, and ordinary CoreAudio volume work without installing the optional audio driver. On Intel Macs, external monitor DDC/CI controls currently fall back to software dimming until an Intel framebuffer DDC backend is available.
 
 ## HDMI audio
 

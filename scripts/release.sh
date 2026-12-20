@@ -16,14 +16,14 @@ mkdir -p .build
 stage=$(mktemp -d "$PWD/.build/$1-XXXXXX")
 app="$stage/FaderNest.app"
 pkg="$stage/FaderNestAudio-v$driver.pkg"
-zip="$stage/FaderNest-v$version-arm64.zip"
+zip="$stage/FaderNest-v$version-universal.zip"
 APP_BUNDLE_PATH="$app" ./scripts/package-app.sh
 cp .build/FaderNestAudio.pkg "$pkg"
 codesign --verify --strict .build/FaderNestAudio.driver
 nm -gU .build/FaderNestAudio.driver/Contents/MacOS/FaderNestAudio | grep -q ' _FaderNestFactory$'
 pkgutil --payload-files "$pkg" | grep -qx './Contents/MacOS/FaderNestAudio'
-test "$(lipo -archs "$app/Contents/MacOS/FaderNest")" = arm64
-test "$(lipo -archs .build/FaderNestAudio.driver/Contents/MacOS/FaderNestAudio)" = arm64
+test "$(lipo -archs "$app/Contents/MacOS/FaderNest")" = "x86_64 arm64"
+test "$(lipo -archs .build/FaderNestAudio.driver/Contents/MacOS/FaderNestAudio)" = "x86_64 arm64"
 ditto -c -k --keepParent "$app" "$zip"
 if [ "$1" = distribution ]; then
     pkgutil --check-signature "$pkg"

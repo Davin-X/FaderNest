@@ -10,15 +10,37 @@ if [ -n "${INSTALLER_SIGN_IDENTITY:-}" ]; then
     set -- --sign "$INSTALLER_SIGN_IDENTITY"
 fi
 pkgbuild "$@" --root .build/FaderNestAudio.driver --install-location /Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver --ownership recommended --identifier com.fadernest.driver --version 1 .build/FaderNestAudio.pkg
-swift build -c release --disable-automatic-resolution
+swift build -c release --disable-automatic-resolution --triple arm64-apple-macosx14.0 --scratch-path .build/release-arm64
+swift build -c release --disable-automatic-resolution --triple x86_64-apple-macosx14.0 --scratch-path .build/release-x86_64
+# SwiftPM scratch layouts differ by toolchain; check the product locations in order.
+bin_path() {
+    for candidate in \
+        "$1/out/Products/Release/FaderNest" \
+        "$1"/*-apple-macosx*/release/FaderNest \
+        "$1/release/FaderNest"; do
+        if [ -f "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    echo "FaderNest binary not found under $1" >&2
+    return 1
+}
+arm64_bin=$(bin_path .build/release-arm64)
+x86_64_bin=$(bin_path .build/release-x86_64)
+test -n "$arm64_bin" && test -n "$x86_64_bin"
+file "$arm64_bin" | grep -q 'executable arm64'
+file "$x86_64_bin" | grep -q 'executable x86_64'
 mkdir -p "$app/Contents/MacOS"
 sh scripts/build-icon.sh
 mkdir -p "$app/Contents/Resources"
 cp .build/FaderNest.icns "$app/Contents/Resources/"
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-bin_dir="$(swift build -c release --show-bin-path)"
-cp "$bin_dir/FaderNest" "$app/Contents/MacOS/FaderNest"
+lipo -create \
+    "$arm64_bin" \
+    "$x86_64_bin" \
+    -output "$app/Contents/MacOS/FaderNest"
 codesign --force --options runtime --entitlements Resources/FaderNest.entitlements --sign "${APP_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 codesign -d --entitlements - --xml "$app" > .build/signed-entitlements.plist

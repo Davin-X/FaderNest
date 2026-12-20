@@ -10,3 +10,4 @@ FaderNest.app/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+.vscode/
