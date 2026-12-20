@@ -43,14 +43,27 @@ The local packaging script does not publish or notarize. For a complete release 
 
 - Run `./scripts/release.sh preview` for local testing. It ignores signing identities and produces an ad hoc app and unsigned installer. Keep these artifacts private.
 - For public distribution, export both identities above and set `NOTARY_PROFILE` to a previously configured notarytool Keychain profile. Run `./scripts/release.sh distribution` to sign, submit the app ZIP and installer to Apple, staple tickets, verify Gatekeeper acceptance and rebuild the ZIP with its stapled app.
-- Both modes print a fresh directory under `.build/`. Verify the ZIP and optional PKG using `shasum -a 256 -c SHA256SUMS.txt` inside that directory. Only attach the distribution ZIP, PKG and checksum file after clean Mac testing. Use [the changelog](../CHANGELOG.md) for release notes. No script tags or publishes a release.
+- Both modes print a fresh directory under `.build/`. Verify the ZIP and optional PKG using `shasum -a 256 -c SHA256SUMS.txt` inside that directory. Only attach the distribution ZIP, PKG and checksum file after clean Mac testing. Use [the changelog](../CHANGELOG.md) for release notes. Scripts do not tag or publish a release.
 
-To publish a release:
+### Publishing a release
 
-1. Confirm the checklist below, then tag the verified commit (`git tag -a vX.Y.Z -m "vX.Y.Z"`, `git push origin vX.Y.Z`).
-2. Run `./scripts/release.sh distribution`, test the signed and notarized artifacts on a clean Mac, then create a GitHub Release for the tag with `FaderNest-vX.Y.Z-universal.zip`, `FaderNestAudio-v<driver version>.pkg` and `SHA256SUMS.txt` attached and the matching changelog section as the description. Mark previews as pre-releases.
-3. Confirm the Website workflow deploys to GitHub Pages (repository Pages source must be **GitHub Actions**).
-4. Install the downloaded app and use **Settings → Check for Updates** to confirm it reports "You’re up to date."
+The `Release` workflow (`.github/workflows/release.yml`) runs when a `v*` tag is pushed. It checks that the tag matches `Resources/Info.plist`, runs the tests, builds the universal app and driver, signs and notarizes them, verifies Gatekeeper, and creates a GitHub Release with `FaderNest-vX.Y.Z-universal.zip`, `FaderNestAudio-v<driver version>.pkg`, `SHA256SUMS.txt`, and the matching `CHANGELOG.md` section. Tags containing `-` (for example `v0.2.0-beta.1`) are marked pre-release.
+
+Configure these repository secrets before the first tagged release:
+
+- `APP_CERT_P12_BASE64`, `APP_CERT_PASSWORD`: base64 Developer ID Application certificate and its password.
+- `INSTALLER_CERT_P12_BASE64`, `INSTALLER_CERT_PASSWORD`: base64 Developer ID Installer certificate and its password.
+- `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`: base64 App Store Connect API key and key ID.
+- `NOTARY_ISSUER_ID`: API issuer ID for team keys; leave unset for individual keys.
+
+To publish:
+
+1. Confirm the checklist below and that the `v*` tag ruleset is active.
+2. Tag the verified commit and push it (`git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`).
+3. Watch the `Release` workflow. It publishes the GitHub Release and artifacts automatically.
+4. Confirm the Website workflow deploys to GitHub Pages and **Settings → Check for Updates** reports "You’re up to date." on the downloaded build.
+
+For a local dry run before tagging, use `./scripts/release.sh distribution` with both identities and `NOTARY_PROFILE` exported.
 
 ## Pre-Release Verification Checklist
 
@@ -65,3 +78,4 @@ To publish a release:
 - [ ] Build and test on macOS 14 and 15, Apple silicon and Intel. Confirm brightness, output routing and HDMI audio. Intel monitor DDC currently falls back to software dimming.
 - [ ] Confirm version/build numbers in `Resources/Info.plist`, `Driver/Info.plist`, `THIRD_PARTY_NOTICES.md`, and release notes.
 - [ ] Confirm the Website workflow deploys, the release tag resolves, and a downloaded build reports "You’re up to date." from **Settings → Check for Updates**.
+- [ ] Confirm the `Release` workflow finished and the GitHub Release has the app ZIP, driver PKG and `SHA256SUMS.txt` attached.
