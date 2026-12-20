@@ -70,13 +70,19 @@ bool FNHealthy(void) {
     return (double)(mach_absolute_time() - last) * scale.numer / scale.denom < 2000000000.0;
 }
 
-static bool teardownAggregate(bool restoreRoute) {
+static bool teardownAggregate(AudioDeviceID destination) {
     bool restored = true;
-    if (restoreRoute && physical && loop && FNDefault() == loop) {
-        route(physical);
-        for (int i = 0; i < 25 && FNDefault() == loop; ++i) usleep(10000);
+    // A previous watchdog teardown can leave the virtual route selected
+    // without a live aggregate. Explicit quit still needs to restore output.
+    AudioDeviceID virtualDevice = loop ? loop : FNVirtual();
+    AudioDeviceID current = FNDefault();
+    // Preserve any independent route selected by macOS or the user.
+    bool disconnected = current == physical && destination != physical && !FNAlive(physical);
+    if (destination && ((!current && physical) || (virtualDevice && current == virtualDevice) || disconnected)) {
+        route(destination);
+        for (int i = 0; i < 25 && FNDefault() == current; ++i) usleep(10000);
         AudioDeviceID selected = FNDefault();
-        restored = selected && selected != loop;
+        restored = selected && selected != virtualDevice;
     }
     if (proc) {
         AudioDeviceStop(aggregate, proc);
@@ -89,8 +95,8 @@ static bool teardownAggregate(bool restoreRoute) {
     return restored;
 }
 
-bool FNStop(void) {
-    return teardownAggregate(true);
+bool FNStop(AudioDeviceID destination) {
+    return teardownAggregate(destination);
 }
 
 static bool stereo48(AudioDeviceID id) {
@@ -119,11 +125,11 @@ bool FNCompatible(AudioDeviceID device) {
         && stereo48(device);
 }
 
-OSStatus FNStart(AudioDeviceID output) {
+OSStatus FNStart(AudioDeviceID output, AudioDeviceID expectedDefault) {
     loop = FNVirtual();
     AudioDeviceID current = FNDefault();
     bool alreadyVirtual = loop && current == loop;
-    if (aggregate || !output || (!alreadyVirtual && output != current)) return -1;
+    if (current != expectedDefault || aggregate || !output || (!alreadyVirtual && output != current)) return -1;
     if (!loop || output == loop) return -2;
     if (!FNCompatible(output)) return -3;
     AudioObjectPropertyAddress addr = {kAudioDevicePropertyDeviceUID,
@@ -150,7 +156,7 @@ OSStatus FNStart(AudioDeviceID output) {
     if (!status) {
         for (int i=0; i<100 && !atomic_load(&lastRender); i++) usleep(10000);
         AudioDeviceID now = FNDefault();
-        if (!FNHealthy() || (now != output && now != loop)) {
+        if (!FNHealthy() || now != expectedDefault) {
             status = -5;
         } else if (now != loop) {
             status = route(loop);
@@ -162,6 +168,6 @@ OSStatus FNStart(AudioDeviceID output) {
         }
     }
     // Restore the previous output only if this call switched away from it.
-    if (status) teardownAggregate(switchedToVirtual);
+    if (status) teardownAggregate(switchedToVirtual ? output : 0);
     return status;
 }

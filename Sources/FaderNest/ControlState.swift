@@ -109,6 +109,22 @@ enum BridgeDestination {
 }
 
 struct RecoveryPolicy {
+    // A live fixed-volume monitor must never receive direct audio during a retry.
+    static func stopDestination(target: UInt32, alive: Bool, interrupted: Bool,
+                                fallback: () -> UInt32) -> UInt32 {
+        guard target != 0 else { return 0 }
+        guard alive else { return fallback() }
+        return interrupted ? 0 : target
+    }
+
+    // A stopped aggregate cannot retain a CoreAudio device ID across hotplug.
+    // Resolve the last successful session by UID at explicit quit.
+    static func quitDestination(uid: String?, candidates: [String]) -> Int? {
+        guard let uid, !uid.isEmpty, let index = candidates.firstIndex(of: uid),
+              index == candidates.lastIndex(of: uid) else { return nil }
+        return index
+    }
+
     static let healthyTicksToReset = 10
     private(set) var retriedAfterDrop = false
     private(set) var userStopped = false
@@ -152,5 +168,18 @@ struct RecoveryPolicy {
         retriedAfterDrop = true
         healthyTicks = 0
         return true
+    }
+}
+
+struct PublishedRelease: Decodable {
+    let tag_name: String
+    let prerelease: Bool
+    let draft: Bool
+
+    var version: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name }
+
+    static func newest(in releases: [Self]) -> Self? {
+        releases.filter { !$0.draft && $0.version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil }
+            .max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
     }
 }

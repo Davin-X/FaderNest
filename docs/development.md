@@ -6,7 +6,7 @@
 - **Display control (`DisplayHardwareController.swift`, `DDCMonitorVolumeController.swift`):** A dedicated serial `DispatchSerialQueue` actor owns hardware I/O. `MacBrightnessKit` provides main-thread display discovery (`allDisplays()`) and native `DisplayServices` control for built-in and Apple (`0x610`) displays. `DDCMonitorController` handles both external DDC/CI brightness (`0x10`) and speaker volume (`0x62`), matching monitors via 12-byte I2C EDID reads, rejecting ambiguous duplicate vendor/model pairs, caching `IOAVService` handles per display, and validating request/reply checksums (`DDCVolumeRequest`, `DDCVolumeReply`). Software dimming snapshots and scales each display’s `GammaTable` rather than resetting global ColorSync settings.
 - **CoreAudio output (`AudioOutputControl.swift`):** Reads, observes, and writes `kAudioDevicePropertyVolumeScalar` across writable elements and native `kAudioDevicePropertyMute`, preserving stereo channel ratios and per-device `MuteMemory`.
 - **Virtual HDMI driver (`Driver/Driver.cpp`, `Driver/FrameRing.hpp`):** Uses pinned `libASPL` to expose a stereo 48 kHz signed 16-bit PCM output with volume/mute controls and a loopback input (`com.fadernest.hdmi`). `FrameRing` is a lock-free epoch-tagged ring buffer delaying frames by 4,096 samples (~85 ms at 48 kHz) so gaps never replay stale audio.
-- **Audio bridge (`Sources/AudioBridge/AudioBridge.m`, `PlaybackBridge` actor):** A serial executor owns all lifecycle calls (`FNStart`, `FNStop`, `FNHealthy`). `FNCompatible` requires HDMI or DisplayPort transport, 48 kHz float stereo, exactly one output stream, and zero input streams. `FNStart` creates a private aggregate device with the physical display as clock source and drift compensation on the virtual device, waits for healthy stereo callbacks, and then routes default output to the virtual device. A 2-second watchdog tears down the bridge and attempts restoration if playback stalls or the device disappears.
+- **Audio bridge (`Sources/AudioBridge/AudioBridge.m`, `PlaybackBridge` actor):** A serial executor owns all lifecycle calls (`FNStart`, `FNStop`, `FNHealthy`). `FNCompatible` requires HDMI or DisplayPort transport, 48 kHz float stereo, exactly one output stream, and zero input streams. `FNStart` creates a private aggregate device with the physical display as clock source and drift compensation on the virtual device, waits for healthy stereo callbacks, and then routes default output to the virtual device. The watchdog checks every two seconds. A stall keeps the virtual route for one retry. Ten healthy ticks replenish the retry budget. A disconnected display triggers built-in output fallback only if another output has not taken over.
 - **Quit lifecycle (`FaderNestApp.swift`):** All user quit/close triggers (`×`, `⌘W`, `⌘Q`, **Quit…**, Dock Quit) route through `applicationShouldTerminate` with a re-entrancy guard. `NSWorkspace.willPowerOffNotification` bypasses the prompt during macOS logout, restart, or shutdown.
 - **Privacy & network:** `Resources/FaderNest.entitlements` grants `com.apple.security.device.audio-input` under hardened runtime. The virtual input is used purely for real-time playback forwarding (no file recording). GitHub is contacted only when the user clicks **Check for Updates**.
 
@@ -38,7 +38,11 @@ export INSTALLER_SIGN_IDENTITY="Developer ID Installer: Your Name (TEAMID)"
 ./scripts/package-app.sh
 ```
 
-Packaging does not notarize, staple, or publish releases.
+The local packaging script does not publish or notarize. For a complete release candidate, start with a clean Apple silicon checkout and run `./scripts/test.sh`. CI uses Xcode 26.5. With standalone Command Line Tools, the scripts prefer the installed macOS 26.5 SDK unless SDKROOT is set.
+
+- Run `./scripts/release.sh preview` for local testing. It ignores signing identities and produces an ad hoc app and unsigned installer. Keep these artifacts private.
+- For public distribution, export both identities above and set `NOTARY_PROFILE` to a previously configured notarytool Keychain profile. Run `./scripts/release.sh distribution` to sign, submit the app ZIP and installer to Apple, staple tickets, verify Gatekeeper acceptance and rebuild the ZIP with its stapled app.
+- Both modes print a fresh directory under `.build/`. Verify the ZIP and optional PKG using `shasum -a 256 -c SHA256SUMS.txt` inside that directory. Only attach the distribution ZIP, PKG and checksum file after clean Mac testing. Use [the changelog](../CHANGELOG.md) for release notes. No script tags or publishes a release.
 
 ## Pre-Release Verification Checklist
 
@@ -46,7 +50,7 @@ Packaging does not notarize, staple, or publish releases.
 - [ ] `FaderNest.app` and `FaderNestAudio.driver` pass `codesign --verify --strict`; inspect `.build/FaderNestAudio.pkg` payload and the `FaderNestFactory` symbol.
 - [ ] Clean Mac install: verify Microphone denial/recovery, Accessibility prompt, HDMI selection, `F10`–`F12` mute/volume in both window and menu bar modes, and physical audio output.
 - [ ] Change outputs while the Microphone prompt is open and verify a clear error message.
-- [ ] Exercise hot unplug, sleep/wake, sample-rate/format changes, manual output switching, and 30 minutes of continuous playback.
+- [ ] Unplug while bridged. Confirm built-in fallback and preservation of an independently selected output. Verify a connected-device stall never bypasses software gain and stops after one retry. Exercise sleep/wake, sample-rate/format changes, manual output switching, and 30 minutes of continuous playback.
 - [ ] Verify all exit paths: `×`, `⌘W` (with and without Caps Lock), `⌘Q`, **Quit…**, Dock Quit, **Keep in Menu Bar**, **Show in Dock**, **Cancel**, **Quit Completely**, and macOS logout without a modal alert.
 - [ ] Test multi-display setups: identical vendor/model displays, DDC/CI disabled, software dimming minimum (10%), `⌥⌘0` color-table restore, and VoiceOver navigation across three displays.
 - [ ] Measure end-to-end latency and dropout behavior before tuning `FrameRing`'s 4,096-frame delay (~85 ms).

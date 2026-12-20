@@ -45,23 +45,22 @@ struct Preferences: View {
     }
 
     private func check() async {
-        struct Release: Decodable { let tag_name: String }
         defer { checking = false }
         available = false
         do {
-            let url = URL(string: "https://api.github.com/repos/Davin-X/FaderNest/releases/latest")!
+            let url = URL(string: "https://api.github.com/repos/Davin-X/FaderNest/releases?per_page=100")!
             let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 12))
             switch (response as? HTTPURLResponse)?.statusCode {
             case 404: status = "No published release found."
             case 200:
-                let tag = try JSONDecoder().decode(Release.self, from: data).tag_name
-                let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                guard latest.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil else {
-                    status = "Unknown version format. Review releases on GitHub."
+                let releases = try JSONDecoder().decode([PublishedRelease].self, from: data)
+                guard let latest = PublishedRelease.newest(in: releases) else {
+                    status = "No published version found."
                     return
                 }
-                available = latest.compare(version, options: .numeric) == .orderedDescending
-                status = available ? "Version \(latest) is available." : "You’re up to date."
+                available = latest.version.compare(version, options: .numeric) == .orderedDescending
+                let kind = latest.prerelease ? "Pre-release" : "Version"
+                status = available ? "\(kind) \(latest.version) is available." : "You’re up to date."
             default: status = "GitHub couldn’t check for updates. Try again later."
             }
         } catch { status = "Couldn’t reach GitHub. Check your connection." }

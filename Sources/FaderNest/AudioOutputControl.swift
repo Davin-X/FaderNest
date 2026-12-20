@@ -1,3 +1,4 @@
+import AudioBridge
 import CoreAudio
 import Foundation
 
@@ -16,7 +17,7 @@ enum AudioOutputControl {
         let name: String
     }
 
-    static func compatibleOutputs(filter: (AudioDeviceID) -> Bool) -> [CompatibleOutput] {
+    private static func devices() -> [AudioDeviceID] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -27,7 +28,26 @@ enum AudioOutputControl {
               size > 0 else { return [] }
         var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &devices) == noErr else { return [] }
-        return devices.filter(filter).compactMap { device in
+        return Array(devices.prefix(Int(size) / MemoryLayout<AudioDeviceID>.size))
+    }
+
+    static func builtInOutput() -> AudioDeviceID? {
+        devices().first { device in
+            var transport = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                                        mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+            var type: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(device, &transport, 0, nil, &size, &type) == noErr,
+                  type == kAudioDeviceTransportTypeBuiltIn, FNAlive(device) else { return false }
+            var output = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceCanBeDefaultDevice,
+                                                    mScope: kAudioDevicePropertyScopeOutput, mElement: 0)
+            var selectable: UInt32 = 0
+            return AudioObjectGetPropertyData(device, &output, 0, nil, &size, &selectable) == noErr && selectable != 0
+        }
+    }
+
+    static func compatibleOutputs(filter: (AudioDeviceID) -> Bool) -> [CompatibleOutput] {
+        devices().filter(filter).compactMap { device in
             guard let uid = deviceString(device, selector: kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }
             let name = deviceString(device, selector: kAudioObjectPropertyName) ?? "Audio output"
             return CompatibleOutput(id: device, uid: uid, name: name)

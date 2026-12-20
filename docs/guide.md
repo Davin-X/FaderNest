@@ -33,11 +33,15 @@ During macOS **logout, restart, or shutdown** (`willPowerOffNotification`), Fade
 
 ## Recovery and Removal
 
+**Unplugging HDMI during software playback** preserves any new output selected by macOS. If the default is still virtual or unavailable, FaderNest tries a built-in output. Sound may become audible through the Mac speakers at their own volume. Pause before disconnecting if you need privacy. Reconnecting the cable does not take over an active speaker or headphone route. Select the display or FaderNest HDMI again.
+
+**If playback stalls with HDMI still connected**, FaderNest keeps the virtual route selected and tries to restart once. Ten healthy checks (about 20 seconds) allow another retry. If recovery fails, playback may stay silent. Check the destination and click **Enable HDMI volume** to retry.
+
 If audio stops after a crash, sleep/wake, or cable unplug:
 
-1. Select **MacBook Speakers** or your physical display in **System Settings → Sound → Output**.
+1. Pause playback and select **MacBook Speakers** or your physical display in **System Settings → Sound → Output**.
 2. Stop any other virtual audio mixers before reconnecting.
-3. Pause playback before returning to a fixed-volume output.
+3. Lower the monitor volume before resuming direct playback.
 4. Reopen FaderNest and enable HDMI volume again.
 
 To uninstall the optional virtual driver:
@@ -50,4 +54,4 @@ To uninstall the optional virtual driver:
 
 ## Updates
 
-**Settings → Check for Updates** sends a single manual request to GitHub’s latest public release endpoint. Only standard `X.Y.Z` release tags are accepted as updates. Nothing is downloaded or installed automatically.
+**Settings → Check for Updates** sends a single manual request to GitHub for up to 100 recent releases, including pre-releases. FaderNest compares numeric `X.Y.Z` or `vX.Y.Z` tags and labels newer pre-releases. Nothing is downloaded or installed automatically.
