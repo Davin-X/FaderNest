@@ -35,6 +35,7 @@ struct ControlPanel: View {
             Spacer()
             Button {
                 SettingsPlacement.request(inMenu: inMenu)
+                NSApp.activate(ignoringOtherApps: true)
                 openSettings()
             } label: {
                 Image(systemName: "gearshape").frame(width: 30, height: 30)
@@ -130,18 +131,41 @@ struct ControlPanel: View {
                 Text("Allow microphone access for the virtual audio input if prompted.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if let message = controls.audioMessage {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(message)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button("Sound Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")!)
+                VStack(alignment: .leading, spacing: 6) {
+                    if !controls.bridging && !controls.canControlOutput && !controls.routeStatus.isEmpty {
+                        let micLabel = switch controls.micStatus {
+                        case .authorized: "Allowed"
+                        case .denied, .restricted: "Denied"
+                        default: "Not asked"
+                        }
+                        Text("Route: \(controls.routeStatus) · Driver: \(controls.driverInstalled ? "Installed" : "Missing") · Mic: \(micLabel)")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.primary.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: 10, weight: .medium))
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(message)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        if controls.micStatus == .denied || controls.micStatus == .restricted {
+                            Button("Mic Settings") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .font(.system(size: 10, weight: .medium))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.teal)
+                        }
+                        Button("Sound Settings") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")!)
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.teal)
+                    }
                 }
             }
         }
@@ -273,6 +297,13 @@ private struct DisplayCard: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if showDetails && !display.isBuiltIn && (display.brightnessMode != .hardware || display.speakerVolume == nil) {
+                HStack {
+                    Spacer()
+                    Button("Retry DDC") { controls.refresh() }
+                        .controlSize(.mini)
                 }
             }
         }

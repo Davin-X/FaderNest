@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 @main
@@ -54,7 +55,9 @@ private struct WindowHook: NSViewRepresentable {
 
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
-    let controls = ControlModel()
+    private let instanceLock = SingleInstanceLock()
+    let controls: ControlModel
+    private var isDuplicate: Bool
     private var quitting = false
     private var askingExit = false
     private var poweringOff = false
@@ -69,7 +72,32 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func requestExit() { controls.requestExit() }
     @objc private func handlePowerOff() { poweringOff = true }
 
+    override init() {
+        let duplicate = !instanceLock.acquired
+        isDuplicate = duplicate
+        controls = ControlModel(startImmediately: !duplicate)
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if isDuplicate {
+            let other = NSRunningApplication
+                .runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.fadernest.app")
+                .first { $0 != .current }
+            other?.activate(options: .activateAllWindows)
+            let alert = NSAlert()
+            alert.messageText = "FaderNest is already running"
+            if let path = other?.bundleURL?.path {
+                alert.informativeText = "Another copy is already open at \(path). Quit it first to avoid audio or brightness conflicts."
+            } else {
+                alert.informativeText = "Another copy of FaderNest is already open. Quit it first to avoid audio or brightness conflicts."
+            }
+            alert.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(handlePowerOff),
@@ -87,12 +115,14 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        guard !isDuplicate else { return }
         controls.checkKeyAccess()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if isDuplicate { return .terminateNow }
         guard !quitting else { return .terminateLater }
         if !poweringOff {
             guard !askingExit else { return .terminateCancel }
@@ -138,4 +168,33 @@ extension ControlModel {
 
 func isMainCloseShortcut(_ key: String?, flags: NSEvent.ModifierFlags) -> Bool {
     flags.intersection([.command, .option, .control, .shift]) == .command && key?.lowercased() == "w"
+}
+
+private final class SingleInstanceLock {
+    private var fd: Int32 = -1
+    let acquired: Bool
+
+    init() {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        try? FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+        let lockPath = caches.appendingPathComponent("com.fadernest.app.lock").path
+        let descriptor = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        guard descriptor >= 0 else {
+            // Do not block launch if the lock directory is unwritable.
+            acquired = true
+            return
+        }
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+            fd = descriptor
+            acquired = true
+        } else {
+            close(descriptor)
+            acquired = false
+        }
+    }
+
+    deinit {
+        if fd >= 0 { close(fd) }
+    }
 }

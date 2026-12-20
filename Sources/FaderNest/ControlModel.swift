@@ -76,6 +76,9 @@ final class ControlModel: ObservableObject {
     private var watchdog: Task<Void, Never>?
     @Published private(set) var compatible = false
     @Published private(set) var stopping = false
+    @Published private(set) var driverInstalled = false
+    @Published private(set) var micStatus: AVAuthorizationStatus = .notDetermined
+    @Published private(set) var routeStatus = ""
 
     @Published private(set) var bridging = false
     @Published private(set) var starting = false
@@ -165,7 +168,8 @@ final class ControlModel: ObservableObject {
         }
     }
 
-    init() {
+    init(startImmediately: Bool = true) {
+        guard startImmediately else { return }
         refresh()
         if mirrorKeys && AXIsProcessTrusted() {
             startBrightnessKeyMirroring()
@@ -259,6 +263,8 @@ final class ControlModel: ObservableObject {
 
     func refreshAudio() {
         guard !shuttingDown else { return }
+        driverInstalled = FNVirtual() != 0
+        micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
         let device = FNDefault()
         if bridging && device != FNVirtual() {
             stopBridge()
@@ -275,6 +281,7 @@ final class ControlModel: ObservableObject {
             compatible = false
             canControlOutput = false
             outputName = "FaderNest HDMI"
+            routeStatus = "Virtual selected (pick physical display)"
             audioMessage = "Choose the physical display in Sound Settings, then enable HDMI volume here."
             return
         }
@@ -290,6 +297,7 @@ final class ControlModel: ObservableObject {
             if canControlOutput != writable { canControlOutput = writable }
             let supported = !writable && FNCompatible(device)
             if compatible != supported { compatible = supported }
+            routeStatus = writable ? "Adjustable output" : supported ? "Physical display" : "Unsupported output"
             let message = writable ? nil : supported
                 ? "Uses a virtual input for playback. Apps with input access can capture this mix."
                 : "Software volume needs a single 48 kHz stereo HDMI or DisplayPort stream with no input."
@@ -298,6 +306,7 @@ final class ControlModel: ObservableObject {
         } else {
             compatible = false
             outputName = "No output device"
+            routeStatus = "No output"
             audioMessage = "Connect an audio output device to control its volume."
             canControlOutput = false
         }
