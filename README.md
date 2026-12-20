@@ -17,8 +17,8 @@ Adjust every connected display from a window or the menu bar, and use <kbd>F10</
 ![Development preview](https://img.shields.io/badge/status-development%20preview-d97706)
 
 <p>
-  <img src="docs/assets/app-light.png" width="360" alt="FaderNest in Light Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
-  <img src="docs/assets/app-dark.png" width="360" alt="FaderNest in Dark Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
+  <img src="docs/assets/app-light.png" width="360" alt="FaderNest in Light Mode showing L27i-4A output switcher and software volume at 25 percent, Built-in Retina Display brightness at 56 percent, and L27i-4A brightness at 100 percent">
+  <img src="docs/assets/app-dark.png" width="360" alt="FaderNest in Dark Mode showing L27i-4A output switcher and software volume at 25 percent, Built-in Retina Display brightness at 56 percent, and L27i-4A brightness at 100 percent">
 </p>
 
 <sub>Light mode and dark mode. Same colors in the Dock window and menu bar dropdown.</sub>

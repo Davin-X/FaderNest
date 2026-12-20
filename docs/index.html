@@ -8,6 +8,12 @@
 <link rel="canonical" href="https://davin-x.github.io/FaderNest/">
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/icon.png">
+<script>
+try {
+  const theme = localStorage.getItem('theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+} catch { /* Follow system appearance when storage is unavailable. */ }
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,10 +25,10 @@
     <a class="brand" href="#main"><img src="assets/icon.png" alt="" width="30" height="30">FaderNest</a>
     <nav aria-label="Page">
       <a href="#features">Features</a>
-      <a href="#hdmi">HDMI audio</a>
       <a href="#install">Install</a>
+      <a href="#hdmi">HDMI audio</a>
       <a href="#keys">Shortcuts</a>
-      <a href="https://github.com/Davin-X/FaderNest">GitHub ↗</a>
+      <a href="#faq">FAQ</a>
       <button id="theme" type="button" aria-label="Switch light or dark theme" title="Switch theme">
         <svg class="moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
         <svg class="sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -34,33 +40,35 @@
 <main id="main" class="wrap">
   <section class="hero">
     <div>
-      <span class="badge"><span class="dot"></span>Development preview · macOS 26+</span>
-      <h1><span class="amber">Brightness</span> &amp; HDMI <span class="teal">volume</span> in one panel.</h1>
-      <p class="lead">Control every connected display from a native Mac window or menu bar popover—and give <kbd>F10</kbd>–<kbd>F12</kbd> back to fixed-volume HDMI monitors by adjusting gain before sound leaves your Mac.</p>
+      <span class="badge"><span class="dot"></span>macOS 26+ · Apple silicon</span>
+      <h1><span class="amber">Brightness</span> &amp;<br> <span class="teal">HDMI volume</span><br> in one panel.</h1>
+      <p class="lead">Dim your Mac and external displays together from the menu bar. Switch speakers from the same panel and use <kbd>F10</kbd>–<kbd>F12</kbd> on fixed-volume HDMI monitors with the optional audio driver.</p>
       <div class="actions">
         <a class="btn primary" href="#install">Build from source</a>
-        <a class="btn secondary" href="https://github.com/Davin-X/FaderNest">View on GitHub ↗</a>
+        <a class="btn secondary" href="https://github.com/Davin-X/FaderNest">GitHub ↗</a>
       </div>
       <div class="meta">
-        <span>Apple silicon</span>
+        <span>Source preview</span>
         <span>Swift 6.3+</span>
         <span>MIT licensed</span>
-        <span>Zero telemetry</span>
       </div>
     </div>
 
     <div class="shot-stage">
-      <img class="shot shot-light" src="assets/app-light.png" width="390" height="427" alt="FaderNest in Light Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
-      <img class="shot shot-dark" src="assets/app-dark.png" width="390" height="427" alt="FaderNest in Dark Mode showing L27i-4A software volume at 55 percent, Built-in Retina Display brightness at 87 percent, and L27i-4A brightness at 100 percent">
-      <span class="shot-note">Real capture · follows your theme toggle</span>
+      <img class="shot shot-light" src="assets/app-light.png" width="390" height="427" alt="FaderNest in Light Mode showing L27i-4A output switcher and software volume at 25 percent, Built-in Retina Display brightness at 56 percent, and L27i-4A brightness at 100 percent">
+      <img class="shot shot-dark" src="assets/app-dark.png" width="390" height="427" alt="FaderNest in Dark Mode showing L27i-4A output switcher and software volume at 25 percent, Built-in Retina Display brightness at 56 percent, and L27i-4A brightness at 100 percent">
+      <div class="appearance" role="group" aria-label="Screenshot appearance">
+        <button type="button" data-mode="light">Light</button>
+        <button type="button" data-mode="dark">Dark</button>
+      </div>
     </div>
   </section>
 
   <section class="block" id="features">
     <div class="section-head">
-      <p class="eyebrow">Built for desks with external displays</p>
-      <h2>Everything in one compact panel</h2>
-      <p>No bloated audio suite or split menu bar icons. One native SwiftUI utility built directly on CoreAudio, DisplayServices, and DDC/CI.</p>
+      <p class="eyebrow">Display and audio controls</p>
+      <h2>Control each display separately</h2>
+      <p>Open FaderNest from the Dock or keep it in the menu bar. Brightness and standard audio controls work without the extra driver.</p>
     </div>
 
     <div class="grid">
@@ -68,24 +76,24 @@
         <div class="ico amber" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         </div>
-        <h3>Hardware brightness + safe software dimming</h3>
-        <p>Uses native DisplayServices on built-in and Apple screens, validated DDC/CI (<code class="inline-code">0x10</code>) on external monitors, and reversible per-display gamma-table dimming (10% minimum) when hardware control isn’t available.</p>
+        <h3>Brightness and dimming</h3>
+        <p>Adjust the backlight on supported Apple and DDC/CI displays. If a monitor can’t respond, software dimming goes down to 10%. Press <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>0</kbd> to restore its colors.</p>
       </div>
 
       <div class="card">
         <div class="ico teal" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07"/><path d="M19.07 4.93a10 10 0 010 14.14"/></svg>
         </div>
-        <h3>Native mute &amp; balance</h3>
-        <p>Stays synced with <kbd>F10</kbd>–<kbd>F12</kbd>, remembers mute levels per device, and preserves stereo channel balance.</p>
+        <h3>Switch audio outputs</h3>
+        <p>Click the output name to choose between speakers, headphones and displays. Volume changes preserve stereo balance.</p>
       </div>
 
       <div class="card">
         <div class="ico teal" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
         </div>
-        <h3>DDC speaker volume</h3>
-        <p>Shows an independent hardware slider whenever an external display responds to validated VCP <code class="inline-code">0x62</code> requests.</p>
+        <h3>Monitor speakers</h3>
+        <p>Set the monitor’s own speaker volume with a separate slider when the display supports it over DDC/CI.</p>
       </div>
 
       <div class="card">
@@ -100,39 +108,9 @@
         <div class="ico teal" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         </div>
-        <h3>Safe bridge &amp; quit</h3>
-        <p>If playback stalls, FaderNest retries once without switching to direct HDMI. Unplugging the display can move sound to the Mac speakers.</p>
+        <h3>HDMI reconnection</h3>
+        <p>Plug your display back in to resume software volume. Turn off <b>Automatically reconnect HDMI audio</b> in Settings if you prefer to switch manually.</p>
       </div>
-    </div>
-  </section>
-
-  <section class="block" id="hdmi">
-    <div class="two-col">
-      <div>
-        <div class="section-head" style="margin-bottom:1.4rem">
-          <p class="eyebrow amber">Optional virtual driver</p>
-          <h2>Software volume for fixed HDMI</h2>
-          <p>Works with single-stream stereo <b>48 kHz</b> HDMI or DisplayPort displays that macOS cannot attenuate natively. Skip this entirely if you only need brightness, DDC speakers, or regular audio.</p>
-        </div>
-        <div class="perms">
-          <div class="perm">
-            <b>No audio recorded</b>
-            <p>The virtual input only forwards system sound to your monitor in real time inside a private CoreAudio aggregate device.</p>
-          </div>
-          <div class="perm">
-            <b>Cleanly removable</b>
-            <p>Quit completely, switch outputs, trash <code class="inline-code">FaderNestAudio.driver</code>, and restart CoreAudio.</p>
-          </div>
-        </div>
-      </div>
-
-      <ol class="steps">
-        <li><span>In <b>Audio MIDI Setup</b>, set the physical display output to <b>stereo, 48,000 Hz</b> (one output stream, zero inputs).</span></li>
-        <li><span>Install <code class="inline-code">.build/FaderNestAudio.pkg</code> (admin required), then restart your Mac or run <code class="inline-code">sudo killall coreaudiod</code>.</span></li>
-        <li><span>In <b>System Settings → Sound → Output</b>, choose the <b>physical monitor</b> for first-time setup. With FaderNest running and Microphone access granted, you can also select <em>FaderNest HDMI</em> to reconnect or choose a display.</span></li>
-        <li><span>Click <b>Enable HDMI volume</b> in FaderNest and allow Microphone access for the virtual stereo input.</span></li>
-        <li><span>Wait for <b>Software volume</b> beside the display name. Pause loud audio before stopping or quitting completely.</span></li>
-      </ol>
     </div>
   </section>
 
@@ -141,8 +119,8 @@
       <div>
         <div class="section-head" style="margin-bottom:1.2rem">
           <p class="eyebrow">Build from source</p>
-          <h2>Up and running in a minute</h2>
-          <p>Build locally on Apple silicon with macOS 26+ and Swift 6.3+.</p>
+          <h2>Build FaderNest on your Mac</h2>
+          <p>You’ll need an Apple silicon Mac with macOS 26+, Git and Swift 6.3+. Run these commands in Terminal to build and open the app.</p>
         </div>
         <div class="perms">
           <div class="perm">
@@ -162,17 +140,46 @@
             <span>Terminal</span>
             <button class="copy-btn" type="button" data-copy="cmd">Copy</button>
           </div>
-          <pre id="cmd"><code>git clone https://github.com/Davin-X/FaderNest.git
+          <pre id="cmd" tabindex="0" aria-label="Build commands"><code>git clone https://github.com/Davin-X/FaderNest.git
 cd FaderNest
 ./scripts/test.sh
 ./scripts/package-app.sh
 open FaderNest.app</code></pre>
         </div>
-        <p class="shot-note" style="display:block;margin-top:.9rem;line-height:1.55">
-          If Command Line Tools defaults to an SDK missing <code class="inline-code">SwiftUIMacros</code>, prefix both scripts with
-          <code class="inline-code">SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk</code>.
-        </p>
+        <p class="build-note" id="copy-status" role="status"></p>
+        <p class="build-note">The scripts build the optional driver separately. For HDMI volume, follow the <a href="#hdmi">audio setup steps</a> after the app opens.</p>
+        <a class="guide-link" href="https://github.com/Davin-X/FaderNest/blob/main/docs/development.md">Build troubleshooting ↗</a>
       </div>
+    </div>
+  </section>
+
+  <section class="block" id="hdmi">
+    <div class="two-col">
+      <div>
+        <div class="section-head" style="margin-bottom:1.4rem">
+          <p class="eyebrow amber">Optional virtual driver</p>
+          <h2>When the volume keys are locked</h2>
+          <p>Works with single-stream stereo <b>48 kHz</b> HDMI or DisplayPort displays that macOS cannot attenuate natively. Skip this entirely if you only need brightness, DDC speakers, or regular audio.</p>
+        </div>
+        <div class="perms">
+          <div class="perm">
+            <b>How audio is routed</b>
+            <p>FaderNest forwards the virtual input to your monitor without saving audio. Other apps with Microphone access can capture this mix.</p>
+          </div>
+          <div class="perm">
+            <b>Before disconnecting</b>
+            <p>Pause playback first. Unplugging can move sound to your Mac speakers. Stopping software volume can make the monitor louder.</p>
+          </div>
+        </div>
+      </div>
+
+      <ol class="steps">
+        <li><span>In <b>Audio MIDI Setup</b>, set the physical display output to <b>stereo, 48,000 Hz</b> (one output stream, zero inputs).</span></li>
+        <li><span>Install <code class="inline-code">.build/FaderNestAudio.pkg</code> (admin required), then restart your Mac or run <code class="inline-code">sudo killall coreaudiod</code>.</span></li>
+        <li><span>In <b>System Settings → Sound → Output</b>, choose the <b>physical monitor</b> for first-time setup. With FaderNest running and Microphone access granted, you can also select <em>FaderNest HDMI</em> to reconnect or choose a display.</span></li>
+        <li><span>Click <b>Enable HDMI volume</b> in FaderNest and allow Microphone access for the virtual stereo input.</span></li>
+        <li><span>Wait for <b>Software volume</b> beside the display name. Start at low volume and try <kbd>F11</kbd> before <kbd>F12</kbd>.</span></li>
+      </ol>
     </div>
   </section>
 
@@ -187,7 +194,7 @@ open FaderNest.app</code></pre>
       <div class="key-row"><div class="kbd-group"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>↑</kbd> / <kbd>↓</kbd></div><span>External brightness while focused</span></div>
       <div class="key-row"><div class="kbd-group"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>0</kbd></div><span>Reset software dimming &amp; colors</span></div>
       <div class="key-row"><div class="kbd-group"><kbd>⌘</kbd><kbd>R</kbd></div><span>Refresh displays and audio</span></div>
-      <div class="key-row"><div class="kbd-group"><kbd>⌘</kbd><kbd>W</kbd> / <kbd>⌘</kbd><kbd>Q</kbd></div><span>Keep in Menu Bar / Quit Completely</span></div>
+      <div class="key-row"><div class="kbd-group"><kbd>⌘</kbd><kbd>W</kbd> / <kbd>⌘</kbd><kbd>Q</kbd></div><span>Show quit options</span></div>
     </div>
   </section>
 
@@ -199,7 +206,9 @@ open FaderNest.app</code></pre>
     <div class="faq">
       <details><summary>Does quitting restore HDMI audio safely?</summary><p>Closing the window, pressing <kbd>⌘</kbd><kbd>Q</kbd>, clicking <b>Quit…</b>, or choosing Dock <b>Quit</b> prompts for <b>Keep in Menu Bar</b>, <b>Quit Completely</b>, or <b>Cancel</b>. Choosing Quit Completely restores your original audio output and saved color tables. macOS logout, restart, and shutdown skip the prompt automatically.</p></details>
       <details><summary>Why is my monitor stuck on software dimming?</summary><p>Some cables, docks, and adapters only pass EDID (display identification) and block DDC/CI writes. Check the monitor OSD for a DDC/CI setting, or try a direct USB-C to DisplayPort cable.</p></details>
-      <details><summary>Why does the app look identical in the menu bar and Dock window?</summary><p>Both render the same custom SwiftUI fader sliders instead of AppKit’s <code class="inline-code">NSSlider</code>, so orange brightness and teal volume tracks never fade when the menu bar popover isn’t focused.</p></details>
+      <details><summary>Why is FaderNest HDMI silent?</summary><p>Keep FaderNest running and allow Microphone access. Choose your physical display in Sound settings, then click <b>Enable HDMI volume</b>. If several displays are available, choose a destination. Set your player to use the system default.</p></details>
+      <details><summary>What happens when I reconnect my display?</summary><p>With automatic reconnection enabled, FaderNest can resume the previous HDMI session when the same display returns. It leaves Bluetooth audio alone. To switch manually, click the output name in FaderNest.</p></details>
+      <details><summary>How do I remove the driver?</summary><p>Pause playback, select another output and quit FaderNest. In Finder, open <code class="inline-code">/Library/Audio/Plug-Ins/HAL/</code>, move only <code class="inline-code">FaderNestAudio.driver</code> to Trash and restart your Mac.</p></details>
       <details><summary>Does FaderNest phone home?</summary><p>Never automatically. Only clicking <b>Settings → Check for Updates</b> sends a single request to GitHub for recent releases, including pre-releases. Nothing downloads or installs itself.</p></details>
     </div>
   </section>
@@ -220,23 +229,53 @@ open FaderNest.app</code></pre>
 <script>
 (() => {
   const root = document.documentElement;
-  const saved = localStorage.getItem('theme');
-  if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
   const system = matchMedia('(prefers-color-scheme: dark)');
-  document.getElementById('theme').addEventListener('click', () => {
-    const current = root.dataset.theme || (system.matches ? 'dark' : 'light');
-    const next = current === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    localStorage.setItem('theme', next);
+  const toggle = document.getElementById('theme');
+  const current = () => root.dataset.theme || (system.matches ? 'dark' : 'light');
+  const preview = document.querySelector('.shot-stage');
+  const modes = preview.querySelectorAll('[data-mode]');
+  let manualPreview;
+  function sync() {
+    preview.dataset.preview = manualPreview || current();
+    modes.forEach(option => option.setAttribute('aria-pressed', option.dataset.mode === preview.dataset.preview));
+    const label = current() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  }
+  toggle.addEventListener('click', () => {
+    root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
+    sync();
+    try { localStorage.setItem('theme', root.dataset.theme); } catch { /* Session only. */ }
   });
-  document.querySelectorAll('.copy-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const text = document.getElementById(btn.dataset.copy).innerText;
-      await navigator.clipboard.writeText(text);
-      const label = btn.textContent;
-      btn.textContent = 'Copied';
-      setTimeout(() => { btn.textContent = label; }, 1400);
-    });
+
+  modes.forEach(button => button.addEventListener('click', () => {
+    manualPreview = button.dataset.mode;
+    sync();
+  }));
+
+  system.addEventListener('change', sync);
+  sync();
+
+  const copy = document.querySelector('.copy-btn');
+  const status = document.getElementById('copy-status');
+  let reset;
+  copy.addEventListener('click', async () => {
+    const code = document.getElementById(copy.dataset.copy);
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = 'Copied';
+      status.textContent = 'Commands copied.';
+      reset = setTimeout(() => {
+        copy.textContent = 'Copy';
+        status.textContent = '';
+      }, 2000);
+    } catch {
+      copy.textContent = 'Copy';
+      code.focus();
+      window.getSelection()?.selectAllChildren(code);
+      status.textContent = 'Copy the selected commands with ⌘C.';
+    }
   });
 })();
 </script>
