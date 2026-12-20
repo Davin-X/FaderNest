@@ -291,7 +291,7 @@ struct HDMIReconnectPolicy {
     }
 }
 
-struct PublishedRelease: Decodable {
+struct PublishedRelease: Decodable, Equatable {
     let tag_name: String
     let prerelease: Bool
     let draft: Bool

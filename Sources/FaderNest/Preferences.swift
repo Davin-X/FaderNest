@@ -2,9 +2,9 @@ import SwiftUI
 
 struct Preferences: View {
     @ObservedObject var controls: ControlModel
+    @Bindable var updates: UpdateMonitor
     @State private var status = ""
     @State private var checking = false
-    @State private var available = false
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     private let releases = URL(string: "https://github.com/Davin-X/FaderNest/releases")!
     private let guide = URL(string: "https://github.com/Davin-X/FaderNest/blob/main/docs/guide.md")!
@@ -40,15 +40,22 @@ struct Preferences: View {
                 LabeledContent("Mute and volume", value: "F10 / F11 / F12")
             }
             Section("FaderNest \(version)") {
+                Toggle("Check for updates automatically", isOn: $updates.automatic)
                 HStack {
                     Button(checking ? "Checking…" : "Check for Updates") {
                         checking = true
-                        Task { await check() }
+                        Task {
+                            let result = await updates.check()
+                            checking = false
+                            show(result)
+                        }
                     }.disabled(checking)
                     Spacer()
-                    Link(available ? "Download update ↗" : "GitHub releases ↗", destination: releases)
+                    Link(updates.available == nil ? "GitHub releases ↗" : "Download update ↗", destination: releases)
                 }
-                if !status.isEmpty { Text(status).font(.callout).foregroundStyle(.secondary) }
+                if let message {
+                    Text(message).font(.callout).foregroundStyle(.secondary)
+                }
             }
             Section("Help") {
                 Link("Setup, permissions & recovery guide ↗", destination: guide)
@@ -58,26 +65,19 @@ struct Preferences: View {
         .formStyle(.grouped).frame(width: 450, height: 580)
     }
 
-    private func check() async {
-        defer { checking = false }
-        available = false
-        do {
-            let url = URL(string: "https://api.github.com/repos/Davin-X/FaderNest/releases?per_page=100")!
-            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 12))
-            switch (response as? HTTPURLResponse)?.statusCode {
-            case 404: status = "No published release found."
-            case 200:
-                let releases = try JSONDecoder().decode([PublishedRelease].self, from: data)
-                guard let latest = PublishedRelease.newest(in: releases) else {
-                    status = "No published version found."
-                    return
-                }
-                available = latest.version.compare(version, options: .numeric) == .orderedDescending
-                let kind = latest.prerelease ? "Pre-release" : "Version"
-                status = available ? "\(kind) \(latest.version) is available." : "You’re up to date."
-            default: status = "GitHub couldn’t check for updates. Try again later."
-            }
-        } catch { status = "Couldn’t reach GitHub. Check your connection." }
+    private var message: String? {
+        if !status.isEmpty { return status }
+        guard let release = updates.available else { return nil }
+        return "\(release.prerelease ? "Pre-release" : "Version") \(release.version) is available."
+    }
+
+    private func show(_ result: UpdateCheck) {
+        status = switch result {
+        case .current: "You’re up to date."
+        case .available(let release): "\(release.prerelease ? "Pre-release" : "Version") \(release.version) is available."
+        case .none: "No published release found."
+        case .failed: "Couldn’t check for updates. Check your connection and try again."
+        }
     }
 }
 

@@ -29,7 +29,7 @@ struct FaderNestApp: App {
             }
         }
 
-        Settings { Preferences(controls: delegate.controls) }
+        Settings { Preferences(controls: delegate.controls, updates: delegate.updates) }
 
         MenuBarExtra {
             ControlPanel(controls: delegate.controls, inMenu: true)
@@ -57,6 +57,7 @@ private struct WindowHook: NSViewRepresentable {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let instanceLock = SingleInstanceLock()
     let controls: ControlModel
+    let updates = UpdateMonitor()
     private var blockedLaunch: SingleInstanceLock.Result?
     private var quitting = false
     private var askingExit = false
@@ -115,6 +116,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.willPowerOffNotification,
             object: nil
         )
+        updates.start()
         closeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let mainWindow = self.mainWindow, event.window === mainWindow,
                   isMainCloseShortcut(event.charactersIgnoringModifiers, flags: event.modifierFlags) else { return event }

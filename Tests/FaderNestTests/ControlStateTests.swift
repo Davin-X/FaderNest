@@ -406,3 +406,41 @@ import Testing
     let wakeAfterManual = policy.noteWake()
     #expect(!wakeAfterManual)
 }
+
+actor UpdateCheckCalls {
+    private(set) var count = 0
+    func bump() { count += 1 }
+}
+
+@Test func updateCheckComparesPublishedVersions() {
+    func release(_ tag: String, prerelease: Bool = false, draft: Bool = false) -> PublishedRelease {
+        PublishedRelease(tag_name: tag, prerelease: prerelease, draft: draft)
+    }
+    #expect(UpdateMonitor.evaluate([], installed: "0.1.0") == .none)
+    #expect(UpdateMonitor.evaluate([release("v0.1.0")], installed: "0.1.0") == .current)
+    #expect(UpdateMonitor.evaluate([release("v0.10.0", prerelease: true)], installed: "0.1.0")
+        == .available(release("v0.10.0", prerelease: true)))
+}
+
+@Test @MainActor func automaticUpdateCheckRunsAtMostOnceADay() async {
+    let suite = "UpdateMonitorTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let calls = UpdateCheckCalls()
+    let monitor = UpdateMonitor(defaults: defaults, installed: "0.1.0") { _ in
+        await calls.bump()
+        return .current
+    }
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    await monitor.checkIfDue(now: start)
+    await monitor.checkIfDue(now: start.addingTimeInterval(3600))
+    let afterFirstDay = await calls.count
+    #expect(afterFirstDay == 1)
+    await monitor.checkIfDue(now: start.addingTimeInterval(UpdateMonitor.day))
+    let afterNextDay = await calls.count
+    #expect(afterNextDay == 2)
+    monitor.automatic = false
+    await monitor.checkIfDue(now: start.addingTimeInterval(3 * UpdateMonitor.day))
+    let whileDisabled = await calls.count
+    #expect(whileDisabled == 2)
+}
