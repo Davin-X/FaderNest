@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Davin-X/FaderNest/discussions
+    about: Ask questions, share setups that work, or suggest features.
