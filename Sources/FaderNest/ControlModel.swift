@@ -313,6 +313,9 @@ final class ControlModel: ObservableObject {
             let candidates = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
             if !candidates.contains(where: { $0.uid == rememberedUID }) {
                 reconnect.noteDisconnected()
+            } else if autoReconnectHDMI, AudioOutputControl.currentOutput()?.uid == rememberedUID {
+                // Launched with the remembered display already selected: bridge it like a reconnect, no click needed.
+                reconnect.noteDisconnected()
             }
         }
         refresh()

@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct Preferences: View {
@@ -5,12 +6,21 @@ struct Preferences: View {
     @Bindable var updates: UpdateMonitor
     @State private var status = ""
     @State private var checking = false
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     private let releases = URL(string: "https://github.com/Davin-X/FaderNest/releases")!
     private let guide = URL(string: "https://github.com/Davin-X/FaderNest/blob/main/docs/guide.md")!
 
     var body: some View {
         Form {
+            Section("General") {
+                Toggle("Open FaderNest at login", isOn: $opensAtLogin)
+                    .onChange(of: opensAtLogin) { _, on in
+                        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+                        catch { status = "Could not change the login item: \(error.localizedDescription)" }
+                        opensAtLogin = SMAppService.mainApp.status == .enabled
+                    }
+            }
             Section("Displays") {
                 Toggle("Link display brightness", isOn: $controls.linksBrightness)
                 Toggle("Mirror brightness keys to external displays", isOn: $controls.mirrorKeys)
@@ -22,8 +32,6 @@ struct Preferences: View {
                         Text("\(n)%").tag(Double(n) / 100)
                     }
                 }
-            }
-            Section("Displays") {
                 Toggle(isOn: $controls.restoreDisplayLevels) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Remember each monitor's levels")
