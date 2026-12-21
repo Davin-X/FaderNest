@@ -10,6 +10,24 @@ For Apple silicon and Intel Macs running macOS 14 or later. The app and optional
 - Recover from playback stalls without switching to direct HDMI. Disconnecting a monitor may move sound to the Mac speakers.
 - Check for releases and pre-releases in Settings, automatically once a day or on demand.
 
+### Install
+
+Requires macOS 14+ (Apple silicon or Intel).
+
+1. Download `FaderNest-v0.1.0-universal.zip`, unzip it, and drag **FaderNest.app** to **Applications**.
+2. Optional, for HDMI software volume: download `FaderNestAudio-v1.0.pkg` and install it.
+3. This build is ad hoc signed and not notarized, so macOS blocks it on first launch. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. If macOS says the app is damaged, run:
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/FaderNest.app"
+   ```
+4. If macOS blocks the driver package, right-click it in Finder and choose **Open**, or run:
+   ```sh
+   xattr -d com.apple.quarantine FaderNestAudio-v1.0.pkg
+   ```
+5. To verify downloads, compare with `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt`).
+
+To update, quit FaderNest and replace the app. Updates are never installed automatically.
+
 ### Before installing
 
 Brightness and native volume work without the driver. HDMI software volume requires administrator approval for the driver, Microphone access and a single stereo 48 kHz display stream with no input. Other apps with input access may capture the virtual mix. Choose the physical monitor for initial setup. Selecting FaderNest HDMI while the app is closed produces silence.
