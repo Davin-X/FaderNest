@@ -20,6 +20,8 @@ struct ControlPanel: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
+    @State private var hint: String?
+
     private var header: some View {
         HStack(spacing: 11) {
             Image(nsImage: Bundle.main.image(forResource: "FaderNest") ?? NSApp.applicationIconImage)
@@ -29,7 +31,7 @@ struct ControlPanel: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("FaderNest").font(.system(size: 16, weight: .semibold, design: .rounded))
-                Text("\(controls.displays.count) connected \(controls.displays.count == 1 ? "display" : "displays")")
+                Text(hint ?? "\(controls.displays.count) connected \(controls.displays.count == 1 ? "display" : "displays")")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -42,7 +44,8 @@ struct ControlPanel: View {
                     .frame(width: 30, height: 30)
                     .background(.quaternary, in: Circle())
             }
-                .buttonStyle(.plain).help("Settings and updates").accessibilityLabel("Settings")
+                .buttonStyle(.plain).help("Settings and updates")
+                .onHover { hint = $0 ? "Settings and updates" : nil }.accessibilityLabel("Settings")
             Button(action: controls.refresh) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 12, weight: .semibold))
@@ -51,6 +54,7 @@ struct ControlPanel: View {
             }
             .buttonStyle(.plain)
             .help("Refresh displays and audio")
+            .onHover { hint = $0 ? "Refresh displays and audio" : nil }
             .accessibilityLabel("Refresh displays and audio")
         }
     }
