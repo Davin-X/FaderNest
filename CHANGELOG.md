@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enable HDMI volume automatically at launch when your remembered display is already the sound output (needs the driver and Microphone access, and "Automatically reconnect HDMI audio" on).
+- Add "Open FaderNest at login" in Settings.
 - Remember brightness and monitor volume per display, and restore them when a monitor reconnects (for example after docking). Turn it off in Settings. Displays with the same vendor and model, and the built-in display, are not restored.
 
 ## v0.1.0 — Initial preview
