@@ -70,4 +70,4 @@ jobs:
             "$stage"/FaderNestAudio-v*.pkg \
             "$stage"/SHA256SUMS.txt \
             --verify-tag --title "FaderNest ${GITHUB_REF_NAME#v}" \
-            --notes-file "$RUNNER_TEMP/notes.md" "${pre[@]}"
+            --notes-file "$RUNNER_TEMP/notes.md" ${pre[@]+"${pre[@]}"}

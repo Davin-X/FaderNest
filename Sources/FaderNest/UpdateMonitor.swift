@@ -68,12 +68,11 @@ final class UpdateMonitor {
 
     func check(now: Date = Date()) async -> UpdateCheck {
         if let request { return await request.value }
-        defaults.set(now, forKey: "lastUpdateAttempt")
         let task = Task { [fetch, installed] in await fetch(installed) }
         request = task
         let result = await task.value
         request = nil
-        guard !task.isCancelled else { return .failed }
+        if result != .failed { defaults.set(now, forKey: "lastUpdateAttempt") }
         switch result {
         case .available(let release): available = release
         case .current, .none: available = nil

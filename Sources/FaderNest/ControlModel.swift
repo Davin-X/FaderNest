@@ -136,16 +136,20 @@ final class ControlModel: ObservableObject {
         }
     }
 
+    private func confirmStopBridge() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Stop software volume?"
+        alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Stop")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     func toggleBridge() {
         guard !shuttingDown, !starting, !stopping else { return }
         if bridging {
-            let alert = NSAlert()
-            alert.messageText = "Stop software volume?"
-            alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Stop")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            guard confirmStopBridge() else { return }
             stopBridge(userInitiated: true)
             return
         }
@@ -178,13 +182,7 @@ final class ControlModel: ObservableObject {
     func selectOutputDevice(_ output: AudioOutputControl.CompatibleOutput) {
         guard !shuttingDown, !starting, !stopping, output.id != activeOutputID else { return }
         if bridging && output.id == lastPhysicalDevice {
-            let alert = NSAlert()
-            alert.messageText = "Stop software volume?"
-            alert.informativeText = "Direct playback can be louder. Pause audio or lower the monitor volume first."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Stop")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            guard confirmStopBridge() else { return }
         }
         guard AudioOutputControl.setDefaultOutput(output.id) else {
             audioMessage = "Could not switch audio output to \(output.name)."
