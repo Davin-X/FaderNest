@@ -1,5 +1,9 @@
 # FaderNest release notes
 
+## Unreleased
+
+- Remember brightness and monitor volume per display, and restore them when a monitor reconnects (for example after docking). Turn it off in Settings. Displays with the same vendor and model, and the built-in display, are not restored.
+
 ## v0.1.0 — Initial preview
 
 For Apple silicon and Intel Macs running macOS 14 or later. The app and optional audio driver are universal binaries. App build 1. Optional FaderNestAudio driver 1.0 (build 1).

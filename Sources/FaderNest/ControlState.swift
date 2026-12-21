@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 enum ControlValuePolicy {
     static func clamp(_ value: Double) -> Double { min(1, max(0, value)) }
@@ -44,6 +45,39 @@ struct BrightnessFallbackState {
     var entries: [(CGDirectDisplayID, Double)] { Array(softwareLevels) }
 
     mutating func clear() { softwareLevels.removeAll() }
+}
+
+/// Last brightness and monitor volume per display, so a re-docked monitor comes back as you left it.
+struct DisplayMemory {
+    struct Levels: Codable, Equatable { var brightness: Double?; var volume: Double? }
+
+    private let defaults: UserDefaults
+    private let key = "displayMemory"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    private var store: [String: Levels] {
+        get { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Levels].self, from: $0) } ?? [:] }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
+    }
+
+    func levels(for id: String) -> Levels? { store[id] }
+
+    func remember(brightness: Double? = nil, volume: Double? = nil, for id: String) {
+        var all = store
+        var entry = all[id] ?? Levels()
+        if let brightness { entry.brightness = ControlValuePolicy.clamp(brightness) }
+        if let volume { entry.volume = ControlValuePolicy.clamp(volume) }
+        all[id] = entry
+        store = all
+    }
+
+    /// Vendor, model and serial. Displays sharing vendor and model are skipped: they cannot be told apart safely.
+    static func identity(of id: CGDirectDisplayID, among all: [CGDirectDisplayID]) -> String? {
+        let model = { (d: CGDirectDisplayID) in "\(CGDisplayVendorNumber(d))-\(CGDisplayModelNumber(d))" }
+        guard all.filter({ model($0) == model(id) }).count == 1 else { return nil }
+        return "\(model(id))-\(CGDisplaySerialNumber(id))"
+    }
 }
 
 enum MuteAction: Equatable {

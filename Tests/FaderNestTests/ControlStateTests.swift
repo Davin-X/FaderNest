@@ -444,3 +444,17 @@ actor UpdateCheckCalls {
     let whileDisabled = await calls.count
     #expect(whileDisabled == 2)
 }
+
+@Test func displayMemoryKeepsLevelsPerDisplayAndClamps() throws {
+    let suite = "DisplayMemoryTests"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let memory = DisplayMemory(defaults: defaults)
+    #expect(memory.levels(for: "a") == nil)
+    memory.remember(brightness: 0.3, for: "a")
+    memory.remember(volume: 2, for: "a")
+    memory.remember(brightness: 0.8, for: "b")
+    #expect(memory.levels(for: "a") == .init(brightness: 0.3, volume: 1))
+    #expect(memory.levels(for: "b") == .init(brightness: 0.8, volume: nil))
+    #expect(DisplayMemory(defaults: defaults).levels(for: "b")?.brightness == 0.8)
+}
