@@ -47,6 +47,10 @@ final class ControlModel: ObservableObject {
     @Published var step = UserDefaults.standard.object(forKey: "step") as? Double ?? 0.05 {
         didSet { UserDefaults.standard.set(step, forKey: "step") }
     }
+    @Published var restoreDisplayLevels = UserDefaults.standard.object(forKey: "restoreDisplayLevels") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(restoreDisplayLevels, forKey: "restoreDisplayLevels") }
+    }
+    private let memory = DisplayMemory()
     @Published var autoReconnectHDMI = UserDefaults.standard.object(forKey: "autoReconnectHDMI") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(autoReconnectHDMI, forKey: "autoReconnectHDMI")
@@ -440,6 +444,7 @@ final class ControlModel: ObservableObject {
             for id in Array(pendingSpeakerVolume.keys) where !ids.contains(id) {
                 pendingSpeakerVolume.removeValue(forKey: id)?.cancel()
             }
+            let seen = Set(displays.filter { $0.brightnessMode != .unavailable }.map(\.id))
             displays = detected.map { info in
                 guard let edit = displays.first(where: { $0.id == info.id }) else { return info }
                 let id = info.id
@@ -448,6 +453,25 @@ final class ControlModel: ObservableObject {
                         start: brightnessAtStart[id]?.current, current: brightnessRevisions[id]?.current),
                     speaker: RefreshEdit(pending: pendingSpeakerVolume[id] != nil,
                         start: speakerAtStart[id]?.current, current: speakerRevisions[id]?.current))
+            }
+            restoreLevels(for: displays.filter { !seen.contains($0.id) })
+        }
+    }
+
+    private func memoryID(_ id: CGDirectDisplayID) -> String? {
+        guard restoreDisplayLevels, let d = displays.first(where: { $0.id == id }), !d.isBuiltIn else { return nil }
+        return DisplayMemory.identity(of: id, among: displays.map(\.id))
+    }
+
+    /// Re-applies saved levels to displays that just appeared (plugged in or first scan).
+    private func restoreLevels(for fresh: [DisplayControl]) {
+        for d in fresh {
+            guard let saved = memoryID(d.id).flatMap(memory.levels(for:)) else { continue }
+            if let b = saved.brightness, d.brightnessSupported, abs(b - d.brightness) > 0.01 {
+                updateBrightness(b, for: d.id)
+            }
+            if let v = saved.volume, let current = d.speakerVolume, abs(v - current) > 0.01 {
+                setSpeakerVolume(v, for: d.id)
             }
         }
     }
@@ -659,6 +683,7 @@ final class ControlModel: ObservableObject {
     private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID, resetOnly: Bool = false) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
         displays[index].brightness = value
+        if !resetOnly, let key = memoryID(displayID) { memory.remember(brightness: value, for: key) }
         var revisionState = brightnessRevisions[displayID, default: DebounceRevision()]
         let revision = revisionState.issue()
         brightnessRevisions[displayID] = revisionState
@@ -695,6 +720,7 @@ final class ControlModel: ObservableObject {
         let value = ControlValuePolicy.clamp(value)
         let previous = displays[index].speakerVolume
         displays[index].speakerVolume = value
+        if let key = memoryID(displayID) { memory.remember(volume: value, for: key) }
         pendingSpeakerVolume[displayID]?.cancel()
         var revisionState = speakerRevisions[displayID, default: DebounceRevision()]
         let revision = revisionState.issue()

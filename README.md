@@ -114,7 +114,7 @@ FaderNest never records audio to disk. Because ad hoc signing changes on each re
 
 <sub>Use <kbd>Fn</kbd> if your top row sends standard function keys.</sub>
 
-- **Settings (<kbd>⚙️</kbd>):** Brightness step (`1%`–`10%`), link brightness, key mirroring, and automatic or manual update checks.
+- **Settings (<kbd>⚙️</kbd>):** Brightness step (`1%`–`10%`), link brightness, key mirroring, remembering each monitor's brightness and volume across reconnects, and automatic or manual update checks.
 - **Details (<kbd>ⓘ</kbd>):** Shows why hardware brightness or monitor speaker volume is unavailable on a display.
 - **Quit behavior:** Closing the window (`×` or <kbd>⌘</kbd><kbd>W</kbd>), <kbd>⌘</kbd><kbd>Q</kbd>, **Quit…**, or Dock **Quit** asks whether to **Keep in Menu Bar**, **Quit Completely**, or **Cancel**. macOS logout, restart, and shutdown skip the prompt and restore your output automatically.
 

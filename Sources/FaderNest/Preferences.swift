@@ -23,6 +23,16 @@ struct Preferences: View {
                     }
                 }
             }
+            Section("Displays") {
+                Toggle(isOn: $controls.restoreDisplayLevels) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Remember each monitor's levels")
+                        Text("Restore brightness and monitor volume when a display reconnects.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             Section("Audio") {
                 Toggle(isOn: $controls.autoReconnectHDMI) {
                     VStack(alignment: .leading, spacing: 2) {
