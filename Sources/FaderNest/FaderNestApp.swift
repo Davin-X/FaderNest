@@ -116,6 +116,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.willPowerOffNotification,
             object: nil
         )
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         updates.start()
         closeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let mainWindow = self.mainWindow, event.window === mainWindow,
@@ -124,7 +127,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        if atLogin {
+            // Stay in the menu bar. Queued after WindowHook has set mainWindow.
+            DispatchQueue.main.async { [weak self] in self?.mainWindow?.close() }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

@@ -49,7 +49,7 @@ struct BrightnessFallbackState {
 
 /// Last brightness and monitor volume per display, so a re-docked monitor comes back as you left it.
 struct DisplayMemory {
-    struct Levels: Codable, Equatable { var brightness: Double?; var volume: Double? }
+    struct Levels: Codable, Equatable { var brightness: Double?; var volume: Double?; var ddc: Bool? }
 
     private let defaults: UserDefaults
     private let key = "displayMemory"
@@ -70,6 +70,17 @@ struct DisplayMemory {
         if let volume { entry.volume = ControlValuePolicy.clamp(volume) }
         all[id] = entry
         store = all
+    }
+
+    func rememberDDC(for id: String) {
+        guard store[id]?.ddc != true else { return }
+        var all = store
+        all[id, default: Levels()].ddc = true
+        store = all
+    }
+
+    func needsDDC(_ id: String, mode: DisplayControl.BrightnessMode) -> Bool {
+        mode != .hardware && store[id]?.ddc == true
     }
 
     /// Vendor, model and serial. Displays sharing vendor and model are skipped: they cannot be told apart safely.

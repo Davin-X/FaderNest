@@ -77,6 +77,7 @@ final class ControlModel: ObservableObject {
     private let hardware = DisplayHardwareController()
     private let displayDiscovery = SystemDisplayBrightnessBackend()
     private let mediaKeys = MediaKeyMonitor()
+    private var acceptedSpeakerVolume: [CGDirectDisplayID: Double] = [:]
     private var refreshTask: Task<Void, Never>?
     private var pendingBrightness: [CGDirectDisplayID: Task<Void, Never>] = [:]
     private var pendingBrightnessValue: [CGDirectDisplayID: (value: Double, resetOnly: Bool, revision: Int)] = [:]
@@ -155,6 +156,7 @@ final class ControlModel: ObservableObject {
         if bridging {
             guard confirmStopBridge() else { return }
             stopBridge(userInitiated: true)
+            UserDefaults.standard.set(true, forKey: "hdmiStopped")
             return
         }
         cancelReconnectTask()
@@ -195,6 +197,8 @@ final class ControlModel: ObservableObject {
         cancelReconnectTask()
         reconnect.noteManualOverride()
         if bridging {
+            // Picking the bridged display itself means "I want direct HDMI"; keep it after quitting.
+            if output.id == lastPhysicalDevice { UserDefaults.standard.set(true, forKey: "hdmiStopped") }
             stopBridge(userInitiated: true)
         } else {
             refreshAudio()
@@ -271,6 +275,7 @@ final class ControlModel: ObservableObject {
                 muted: AudioOutputControl.currentOutput()?.muted ?? (nativeMute == true)
             )
             if !uid.isEmpty {
+                UserDefaults.standard.set(false, forKey: "hdmiStopped")
                 reconnect.sessionStarted(uid: uid, audio: activeAudio)
                 persistReconnectState()
             }
@@ -309,7 +314,7 @@ final class ControlModel: ObservableObject {
         reconnect = HDMIReconnectPolicy(rememberedUID: defaults.string(forKey: "lastHDMIOutputUID"),
                                         savedAudio: savedAudio)
         guard startImmediately else { return }
-        if let rememberedUID = reconnect.rememberedUID {
+        if let rememberedUID = reconnect.rememberedUID, !defaults.bool(forKey: "hdmiStopped") {
             let candidates = AudioOutputControl.compatibleOutputs { FNAlive($0) && FNCompatible($0) }
             if !candidates.contains(where: { $0.uid == rememberedUID }) {
                 reconnect.noteDisconnected()
@@ -437,7 +442,14 @@ final class ControlModel: ObservableObject {
         let speakerAtStart = speakerRevisions
         refreshTask = Task { [weak self, hardware] in
             guard !Task.isCancelled else { return }
-            let detected = await hardware.discoverDisplays(infos)
+            var detected = await hardware.discoverDisplays(infos)
+            // A monitor that has worked over DDC may not answer right after it reappears.
+            let seen = Set((self?.displays ?? []).filter { $0.brightnessMode != .unavailable }.map(\.id))
+            for _ in 0..<2 where self?.awaitingDDC(detected, seen: seen) == true {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                detected = await hardware.discoverDisplays(infos)
+            }
             guard !Task.isCancelled else { return }
             guard let self else { return }
             let ids = Set(detected.map(\.id))
@@ -446,8 +458,8 @@ final class ControlModel: ObservableObject {
             }
             for id in Array(pendingSpeakerVolume.keys) where !ids.contains(id) {
                 pendingSpeakerVolume.removeValue(forKey: id)?.cancel()
+                acceptedSpeakerVolume[id] = nil
             }
-            let seen = Set(displays.filter { $0.brightnessMode != .unavailable }.map(\.id))
             displays = detected.map { info in
                 guard let edit = displays.first(where: { $0.id == info.id }) else { return info }
                 let id = info.id
@@ -458,6 +470,9 @@ final class ControlModel: ObservableObject {
                         start: speakerAtStart[id]?.current, current: speakerRevisions[id]?.current))
             }
             restoreLevels(for: displays.filter { !seen.contains($0.id) })
+            for d in displays where d.brightnessMode == .hardware {
+                if let key = memoryID(d.id) { memory.rememberDDC(for: key) }
+            }
         }
     }
 
@@ -466,11 +481,19 @@ final class ControlModel: ObservableObject {
         return DisplayMemory.identity(of: id, among: displays.map(\.id))
     }
 
+    private func awaitingDDC(_ detected: [DisplayControl], seen: Set<CGDirectDisplayID>) -> Bool {
+        restoreDisplayLevels && detected.contains { d in
+            !d.isBuiltIn && !seen.contains(d.id) && DisplayMemory.identity(of: d.id, among: detected.map(\.id))
+                .map { memory.needsDDC($0, mode: d.brightnessMode) } == true
+        }
+    }
+
     /// Re-applies saved levels to displays that just appeared (plugged in or first scan).
     private func restoreLevels(for fresh: [DisplayControl]) {
         for d in fresh {
-            guard let saved = memoryID(d.id).flatMap(memory.levels(for:)) else { continue }
-            if let b = saved.brightness, d.brightnessSupported, abs(b - d.brightness) > 0.01 {
+            guard let key = memoryID(d.id), let saved = memory.levels(for: key) else { continue }
+            // Restoring while DDC is not answering would dim the picture on top of the backlight.
+            if let b = saved.brightness, d.brightnessSupported, !memory.needsDDC(key, mode: d.brightnessMode), abs(b - d.brightness) > 0.01 {
                 updateBrightness(b, for: d.id)
             }
             if let v = saved.volume, let current = d.speakerVolume, abs(v - current) > 0.01 {
@@ -686,7 +709,10 @@ final class ControlModel: ObservableObject {
     private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID, resetOnly: Bool = false) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
         displays[index].brightness = value
-        if !resetOnly, let key = memoryID(displayID) { memory.remember(brightness: value, for: key) }
+        // A reset on a monitor that is not answering over DDC must not later push its backlight to 100%.
+        if let key = memoryID(displayID), !(resetOnly && memory.needsDDC(key, mode: displays[index].brightnessMode)) {
+            memory.remember(brightness: value, for: key)
+        }
         var revisionState = brightnessRevisions[displayID, default: DebounceRevision()]
         let revision = revisionState.issue()
         brightnessRevisions[displayID] = revisionState
@@ -721,7 +747,9 @@ final class ControlModel: ObservableObject {
     func setSpeakerVolume(_ value: Double, for displayID: CGDirectDisplayID) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }), displays[index].speakerVolume != nil else { return }
         let value = ControlValuePolicy.clamp(value)
-        let previous = displays[index].speakerVolume
+        // Last level the monitor accepted; a drag must not roll back to an unsent slider position.
+        let previous = acceptedSpeakerVolume[displayID] ?? displays[index].speakerVolume
+        acceptedSpeakerVolume[displayID] = previous
         displays[index].speakerVolume = value
         if let key = memoryID(displayID) { memory.remember(volume: value, for: key) }
         pendingSpeakerVolume[displayID]?.cancel()
@@ -735,6 +763,7 @@ final class ControlModel: ObservableObject {
             guard !Task.isCancelled, speakerRevisions[displayID]?.accepts(revision) == true,
                   let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
             pendingSpeakerVolume[displayID] = nil
+            acceptedSpeakerVolume[displayID] = nil
             if succeeded {
                 displays[index].speakerWriteFailed = false
                 displays[index].speakerVolumeMessage = nil

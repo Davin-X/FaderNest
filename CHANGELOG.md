@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: ⌥⌘0 (reset software dimming) is now remembered, so the screen does not darken again after a restart or replug.
+- Fix: a monitor that is slow to answer after sleep or docking is retried, and is no longer dimmed on top of its backlight.
+- Fix: "Stop HDMI volume" stays stopped after quitting.
+- Fix: launching at login stays in the menu bar.
+- Fix: clearer message when the login item needs approval, and the monitor volume slider returns to the last accepted level.
 - Enable HDMI volume automatically at launch when your remembered display is already the sound output (needs the driver and Microphone access, and "Automatically reconnect HDMI audio" on).
 - Add "Open FaderNest at login" in Settings.
 - Remember brightness and monitor volume per display, and restore them when a monitor reconnects (for example after docking). Turn it off in Settings. Displays with the same vendor and model, and the built-in display, are not restored.

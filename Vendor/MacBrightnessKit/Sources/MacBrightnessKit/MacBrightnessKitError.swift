@@ -1,11 +1,10 @@
 import CoreGraphics
 
 public enum MacBrightnessKitError: Error, Sendable, Equatable {
-    /// The display has no controllable backend (built-in DisplayServices nor DDC/CI).
+    /// The display has no controllable backend (DisplayServices).
     case notSupported(displayID: CGDirectDisplayID)
     /// A read attempt against the selected backend failed.
-    /// For DisplayServices this means the symbol returned a non-zero status; for DDC it means
-    /// the I2C transaction failed or the reply could not be parsed.
+    /// The symbol returned a non-zero status.
     case readFailed(displayID: CGDirectDisplayID)
     /// A write attempt against the selected backend failed.
     case writeFailed(displayID: CGDirectDisplayID)

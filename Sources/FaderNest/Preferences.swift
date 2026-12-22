@@ -16,8 +16,13 @@ struct Preferences: View {
             Section("General") {
                 Toggle("Open FaderNest at login", isOn: $opensAtLogin)
                     .onChange(of: opensAtLogin) { _, on in
+                        // Writing the real state back below re-enters this handler; do nothing then.
+                        guard on != (SMAppService.mainApp.status == .enabled) else { return }
                         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
                         catch { status = "Could not change the login item: \(error.localizedDescription)" }
+                        if SMAppService.mainApp.status == .requiresApproval {
+                            status = "Allow FaderNest in System Settings → General → Login Items."
+                        }
                         opensAtLogin = SMAppService.mainApp.status == .enabled
                     }
             }
