@@ -8,7 +8,6 @@ struct Preferences: View {
     @State private var checking = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
-    private let releases = URL(string: "https://github.com/Davin-X/FaderNest/releases")!
     private let guide = URL(string: "https://github.com/Davin-X/FaderNest/blob/main/docs/guide.md")!
 
     var body: some View {
@@ -74,7 +73,7 @@ struct Preferences: View {
                         }
                     }.disabled(checking)
                     Spacer()
-                    Link(updates.available == nil ? "GitHub releases ↗" : "Download update ↗", destination: releases)
+                    Link(updates.available == nil ? "GitHub releases ↗" : "Download update ↗", destination: UpdateMonitor.releasesPage)
                 }
                 if let message {
                     Text(message).font(.callout).foregroundStyle(.secondary)

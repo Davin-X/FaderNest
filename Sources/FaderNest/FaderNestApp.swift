@@ -8,7 +8,7 @@ struct FaderNestApp: App {
 
     var body: some Scene {
         Window("FaderNest", id: "main") {
-            ControlPanel(controls: delegate.controls)
+            ControlPanel(controls: delegate.controls, updates: delegate.updates)
                 .frame(width: 390)
                 .background(WindowHook(delegate: delegate))
         }
@@ -32,7 +32,7 @@ struct FaderNestApp: App {
         Settings { Preferences(controls: delegate.controls, updates: delegate.updates) }
 
         MenuBarExtra {
-            ControlPanel(controls: delegate.controls, inMenu: true)
+            ControlPanel(controls: delegate.controls, updates: delegate.updates, inMenu: true)
                 .frame(width: 390)
                 .environment(\.controlActiveState, .key)
                 .onAppear { delegate.controls.checkKeyAccess() }
