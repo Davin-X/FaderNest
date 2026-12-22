@@ -10,8 +10,10 @@ if [ -n "${INSTALLER_SIGN_IDENTITY:-}" ]; then
     set -- --sign "$INSTALLER_SIGN_IDENTITY"
 fi
 pkgbuild "$@" --root .build/FaderNestAudio.driver --install-location /Library/Audio/Plug-Ins/HAL/FaderNestAudio.driver --ownership recommended --identifier com.fadernest.driver --version "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Driver/Info.plist)" .build/FaderNestAudio.pkg
-swift build -c release --disable-automatic-resolution --triple arm64-apple-macosx14.0 --scratch-path .build/release-arm64
-swift build -c release --disable-automatic-resolution --triple x86_64-apple-macosx14.0 --scratch-path .build/release-x86_64
+# SwiftPM records the deployment target (14.0) as the SDK, and macOS then draws the app in its old style.
+sdk_version=$(xcrun --sdk "${SDKROOT:-macosx}" --show-sdk-version)
+swift build -c release --disable-automatic-resolution --triple arm64-apple-macosx14.0 --scratch-path .build/release-arm64 -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk_version"
+swift build -c release --disable-automatic-resolution --triple x86_64-apple-macosx14.0 --scratch-path .build/release-x86_64 -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk_version"
 # SwiftPM scratch layouts differ by toolchain; check the product locations in order.
 bin_path() {
     for candidate in \
@@ -41,6 +43,7 @@ lipo -create \
     "$arm64_bin" \
     "$x86_64_bin" \
     -output "$app/Contents/MacOS/FaderNest"
+vtool -show-build "$app/Contents/MacOS/FaderNest" | grep -q "sdk $sdk_version"
 codesign --force --options runtime --entitlements Resources/FaderNest.entitlements --sign "${APP_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 codesign -d --entitlements - --xml "$app" > .build/signed-entitlements.plist
