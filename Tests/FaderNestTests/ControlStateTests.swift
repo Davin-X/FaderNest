@@ -121,6 +121,14 @@ import Testing
     }
 }
 
+@Test func onlySystemQuitsSkipThePrompt() {
+    #expect(!isSystemQuit(nil))
+    #expect(!isSystemQuit(0))
+    #expect(isSystemQuit(OSType(kAELogOut)))
+    #expect(isSystemQuit(OSType(kAEShutDown)))
+    #expect(isSystemQuit(OSType(kAERestart)))
+}
+
 @MainActor @Test func displayListFitsOnFirstLayout() {
     for height: CGFloat in [120, 222, 360, 590] {
         let host = NSHostingView(rootView: DisplayList {

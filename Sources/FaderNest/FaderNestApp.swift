@@ -61,7 +61,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private var blockedLaunch: SingleInstanceLock.Result?
     private var quitting = false
     private var askingExit = false
-    private var poweringOff = false
     weak var mainWindow: NSWindow? {
         didSet {
             mainWindow?.standardWindowButton(.closeButton)?.target = self
@@ -71,7 +70,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var closeMonitor: Any?
     @objc func requestExit() { controls.requestExit() }
-    @objc private func handlePowerOff() { poweringOff = true }
 
     override init() {
         let result = instanceLock.result
@@ -110,12 +108,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(handlePowerOff),
-            name: NSWorkspace.willPowerOffNotification,
-            object: nil
-        )
         let event = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
@@ -157,7 +149,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if shouldTerminateImmediately(blockedLaunch) { return .terminateNow }
         guard !quitting else { return .terminateLater }
-        if !poweringOff {
+        // Read from each quit request, so a cancelled logout cannot silence later quits.
+        let reason = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
+        if !isSystemQuit(reason) {
             guard !askingExit else { return .terminateCancel }
             askingExit = true
             let shouldQuit = controls.promptExit()
@@ -201,6 +196,12 @@ extension ControlModel {
 
 func isMainCloseShortcut(_ key: String?, flags: NSEvent.ModifierFlags) -> Bool {
     flags.intersection([.command, .option, .control, .shift]) == .command && key?.lowercased() == "w"
+}
+
+func isSystemQuit(_ reason: OSType?) -> Bool {
+    guard let reason else { return false }
+    return [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown, kAEShowRestartDialog, kAEShowShutdownDialog]
+        .contains { OSType($0) == reason }
 }
 
 func shouldTerminateImmediately(_ blockedLaunch: SingleInstanceLock.Result?) -> Bool {
