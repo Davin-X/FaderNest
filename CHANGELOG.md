@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ask before quitting again after a logout, restart or shutdown is cancelled.
 - Show "Update available" in the menu bar dropdown and main window when a newer release exists.
 - Use the current macOS look, including rounded menu bar dropdown corners.
 - Fix: software dimming stays applied after a monitor is unplugged and plugged back in, and is no longer dimmed twice.
