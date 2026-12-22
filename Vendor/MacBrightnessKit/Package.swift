@@ -9,18 +9,10 @@ let package = Package(
         .library(
             name: "MacBrightnessKit",
             targets: ["MacBrightnessKit"]
-        ),
-        .executable(
-            name: "macbrightness",
-            targets: ["MacBrightnessKitDemo"]
         )
     ],
     targets: [
-        .target(name: "MacBrightnessKit"),
-        .executableTarget(
-            name: "MacBrightnessKitDemo",
-            dependencies: ["MacBrightnessKit"]
-        )
+        .target(name: "MacBrightnessKit")
     ],
     swiftLanguageModes: [.v6]
 )

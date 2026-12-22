@@ -4,7 +4,6 @@ import CoreGraphics
 public struct DisplayBrightnessCapability: Sendable, Equatable {
     public enum Backend: Sendable, Equatable {
         case displayServices
-        case ddc
         case unsupported
     }
 

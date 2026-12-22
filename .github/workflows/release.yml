@@ -16,7 +16,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Validate tag version
@@ -30,7 +30,7 @@ jobs:
         run: |
           grep -q "^## v${GITHUB_REF_NAME#v}" CHANGELOG.md ||
             { echo "CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}" >&2; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: gavv/libASPL
           ref: 633e0f70203edd87d320fc5a3cae901e1363aac5

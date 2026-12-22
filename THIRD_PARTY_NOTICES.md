@@ -2,7 +2,7 @@
 
 ## MacBrightnessKit
 
-FaderNest includes a macOS 14 compatible fork of [MacBrightnessKit](https://github.com/taketaku/MacBrightnessKit), licensed under the MIT License, for Apple display brightness. Its source and upstream license are in Vendor/MacBrightnessKit. The upstream generic external display DDC/CI path uses Apple silicon IOAVService and is unavailable on Intel Macs; FaderNest uses software dimming on unsupported Intel displays.
+FaderNest includes a macOS 14 compatible fork of [MacBrightnessKit](https://github.com/taketaku/MacBrightnessKit), licensed under the MIT License, for Apple display brightness. Its source and upstream license are in Vendor/MacBrightnessKit. The fork leaves out the upstream DDC/CI path, demo and diagnostics. FaderNest uses its own DDC/CI code (Apple silicon only) and software dimming on unsupported displays.
 
 ## DDC speaker-volume implementation
 

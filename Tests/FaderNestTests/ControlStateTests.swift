@@ -457,4 +457,13 @@ actor UpdateCheckCalls {
     #expect(memory.levels(for: "a") == .init(brightness: 0.3, volume: 1))
     #expect(memory.levels(for: "b") == .init(brightness: 0.8, volume: nil))
     #expect(DisplayMemory(defaults: defaults).levels(for: "b")?.brightness == 0.8)
+
+    // Only a monitor that has worked over DDC is held back while it is not answering.
+    #expect(!memory.needsDDC("a", mode: .software))
+    memory.rememberDDC(for: "a")
+    #expect(memory.needsDDC("a", mode: .software))
+    #expect(!memory.needsDDC("a", mode: .hardware))
+    #expect(memory.levels(for: "a")?.brightness == 0.3)
+    memory.forgetBrightness(for: "a")
+    #expect(memory.levels(for: "a") == .init(brightness: nil, volume: 1, ddc: true))
 }
