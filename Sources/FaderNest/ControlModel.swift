@@ -473,6 +473,13 @@ final class ControlModel: ObservableObject {
             for d in displays where d.brightnessMode == .hardware {
                 if let key = memoryID(d.id) { memory.rememberDDC(for: key) }
             }
+            // macOS resets the colors a few seconds after a display reconnects, undoing software dimming.
+            // shortcut: re-applies for 10s (reset seen at 4-5s); watch the color table if some monitor resets later.
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                await hardware.reapplyDimming()
+            }
         }
     }
 

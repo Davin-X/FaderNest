@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: software dimming stays applied after a monitor is unplugged and plugged back in, and is no longer dimmed twice.
 - Fix: ⌥⌘0 (reset software dimming) is now remembered, so the screen does not darken again after a restart or replug.
 - Fix: a monitor that is slow to answer after sleep or docking is retried, and is no longer dimmed on top of its backlight.
 - Fix: "Stop HDMI volume" stays stopped after quitting.

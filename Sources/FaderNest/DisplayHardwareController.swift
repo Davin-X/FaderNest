@@ -27,7 +27,8 @@ actor DisplayHardwareController {
         }
         for id in Array(originals.keys) where !online.contains(id) {
             if CGDisplayIsOnline(id) != 0 { _ = restore(id) }
-            else { originals[id] = nil; fallback.recoverHardware(for: id) }
+            // Keep the clean table: macOS can bring the dimmed one back on replug, and capturing that dims twice.
+            else { fallback.recoverHardware(for: id) }
         }
         let grouped = Dictionary(grouping: displayInfos) {
             UInt64(CGDisplayVendorNumber($0.displayID)) << 32 | UInt64(CGDisplayModelNumber($0.displayID))
@@ -101,6 +102,10 @@ actor DisplayHardwareController {
 
     func setSpeakerVolume(_ value: Double, displayID: CGDirectDisplayID) -> Bool {
         ddc.writeLevel(.speaker, displayID: displayID, normalizedValue: Float(value))
+    }
+
+    func reapplyDimming() {
+        for (id, level) in fallback.entries { _ = originals[id]?.apply(level, to: id) }
     }
 
     func restoreSoftwareDimming() {
