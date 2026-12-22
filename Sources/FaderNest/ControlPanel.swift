@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ControlPanel: View {
     @ObservedObject var controls: ControlModel
+    let updates: UpdateMonitor
     @State private var expandedDisplays: Set<CGDirectDisplayID> = []
     var inMenu = false
     @Environment(\.openWindow) private var openWindow
@@ -12,6 +13,10 @@ struct ControlPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            if let release = updates.available {
+                Link("Update available: \(release.version) ↗", destination: UpdateMonitor.releasesPage)
+                    .font(.caption.weight(.semibold))
+            }
             audioSection
             DisplayList { brightnessSection }
             keyboardFooter

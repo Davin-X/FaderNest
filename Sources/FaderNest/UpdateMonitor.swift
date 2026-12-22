@@ -11,6 +11,7 @@ enum UpdateCheck: Equatable {
 @MainActor
 @Observable
 final class UpdateMonitor {
+    static let releasesPage = URL(string: "https://github.com/Davin-X/FaderNest/releases")!
     static let day: TimeInterval = 86_400
 
     private let defaults: UserDefaults
