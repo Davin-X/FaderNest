@@ -709,9 +709,13 @@ final class ControlModel: ObservableObject {
     private func updateBrightness(_ value: Double, for displayID: CGDirectDisplayID, resetOnly: Bool = false) {
         guard let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
         displays[index].brightness = value
-        // A reset on a monitor that is not answering over DDC must not later push its backlight to 100%.
-        if let key = memoryID(displayID), !(resetOnly && memory.needsDDC(key, mode: displays[index].brightnessMode)) {
-            memory.remember(brightness: value, for: key)
+        if let key = memoryID(displayID) {
+            // For a DDC monitor that is not answering, 100% would later be restored to its backlight: save nothing.
+            if resetOnly && memory.needsDDC(key, mode: displays[index].brightnessMode) {
+                memory.forgetBrightness(for: key)
+            } else {
+                memory.remember(brightness: value, for: key)
+            }
         }
         var revisionState = brightnessRevisions[displayID, default: DebounceRevision()]
         let revision = revisionState.issue()

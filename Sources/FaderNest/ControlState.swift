@@ -72,6 +72,12 @@ struct DisplayMemory {
         store = all
     }
 
+    func forgetBrightness(for id: String) {
+        var all = store
+        all[id]?.brightness = nil
+        store = all
+    }
+
     func rememberDDC(for id: String) {
         guard store[id]?.ddc != true else { return }
         var all = store

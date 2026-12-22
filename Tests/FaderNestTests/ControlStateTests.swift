@@ -464,4 +464,6 @@ actor UpdateCheckCalls {
     #expect(memory.needsDDC("a", mode: .software))
     #expect(!memory.needsDDC("a", mode: .hardware))
     #expect(memory.levels(for: "a")?.brightness == 0.3)
+    memory.forgetBrightness(for: "a")
+    #expect(memory.levels(for: "a") == .init(brightness: nil, volume: 1, ddc: true))
 }
