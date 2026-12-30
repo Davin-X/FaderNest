@@ -18,8 +18,10 @@ struct DisplayControl: Identifiable, Sendable {
     let isBuiltIn: Bool
     var brightness: Double
     var brightnessMode: BrightnessMode
+    var contrast: Double?
     var speakerVolume: Double?
     var brightnessMessage: String?
+    var contrastMessage: String?
     var speakerVolumeMessage: String?
     var speakerWriteFailed = false
 
@@ -77,15 +79,16 @@ final class ControlModel: ObservableObject {
     private let hardware = DisplayHardwareController()
     private let displayDiscovery = SystemDisplayBrightnessBackend()
     private let mediaKeys = MediaKeyMonitor()
-    private var acceptedSpeakerVolume: [CGDirectDisplayID: Double] = [:]
+    private struct DDCControl: Hashable { let id: CGDirectDisplayID; let feature: DDCMonitorController.Feature }
+    private var acceptedLevels: [DDCControl: Double] = [:]
     private var refreshTask: Task<Void, Never>?
     private var pendingBrightness: [CGDirectDisplayID: Task<Void, Never>] = [:]
     private var pendingBrightnessValue: [CGDirectDisplayID: (value: Double, resetOnly: Bool, revision: Int)] = [:]
     private var brightnessWorkerGeneration: [CGDirectDisplayID: UInt64] = [:]
     private var nextBrightnessGeneration: UInt64 = 0
-    private var pendingSpeakerVolume: [CGDirectDisplayID: Task<Void, Never>] = [:]
+    private var pendingLevels: [DDCControl: Task<Void, Never>] = [:]
     private var brightnessRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
-    private var speakerRevisions: [CGDirectDisplayID: DebounceRevision] = [:]
+    private var levelRevisions: [DDCControl: DebounceRevision] = [:]
     private var outputUID = ""
     private var remembered: [String: MuteMemory] = [:]
     @Published private(set) var nativeMute: Bool?
@@ -439,7 +442,7 @@ final class ControlModel: ObservableObject {
         }
         refreshTask?.cancel()
         let brightnessAtStart = brightnessRevisions
-        let speakerAtStart = speakerRevisions
+        let levelsAtStart = levelRevisions
         refreshTask = Task { [weak self, hardware] in
             guard !Task.isCancelled else { return }
             var detected = await hardware.discoverDisplays(infos)
@@ -456,18 +459,22 @@ final class ControlModel: ObservableObject {
             for id in Array(pendingBrightness.keys) where !ids.contains(id) {
                 cancelBrightness(id)
             }
-            for id in Array(pendingSpeakerVolume.keys) where !ids.contains(id) {
-                pendingSpeakerVolume.removeValue(forKey: id)?.cancel()
-                acceptedSpeakerVolume[id] = nil
+            for control in Array(pendingLevels.keys) where !ids.contains(control.id) {
+                pendingLevels.removeValue(forKey: control)?.cancel()
+                acceptedLevels[control] = nil
             }
             displays = detected.map { info in
                 guard let edit = displays.first(where: { $0.id == info.id }) else { return info }
                 let id = info.id
+                @MainActor func levelEdit(_ feature: DDCMonitorController.Feature) -> RefreshEdit {
+                    let control = DDCControl(id: id, feature: feature)
+                    return RefreshEdit(pending: pendingLevels[control] != nil,
+                        start: levelsAtStart[control]?.current, current: levelRevisions[control]?.current)
+                }
                 return info.merging(edit,
                     brightness: RefreshEdit(pending: pendingBrightness[id] != nil,
                         start: brightnessAtStart[id]?.current, current: brightnessRevisions[id]?.current),
-                    speaker: RefreshEdit(pending: pendingSpeakerVolume[id] != nil,
-                        start: speakerAtStart[id]?.current, current: speakerRevisions[id]?.current))
+                    contrast: levelEdit(.contrast), speaker: levelEdit(.speaker))
             }
             restoreLevels(for: displays.filter { !seen.contains($0.id) })
             for d in displays where d.brightnessMode == .hardware {
@@ -525,7 +532,7 @@ final class ControlModel: ObservableObject {
         audioRefresh?.cancel()
         refreshTask?.cancel()
         for id in Array(pendingBrightness.keys) { cancelBrightness(id) }
-        for task in pendingSpeakerVolume.values { task.cancel() }
+        for task in pendingLevels.values { task.cancel() }
         if let startup { _ = await startup.value }
         _ = await bridge.stop(quitUID: sessionUID)
         await hardware.restoreSoftwareDimming()
@@ -755,35 +762,47 @@ final class ControlModel: ObservableObject {
         }
     }
 
+    func setContrast(_ value: Double, for displayID: CGDirectDisplayID) {
+        // At 0% some monitors go too dark to find the slider again.
+        setLevel(max(0.1, value), .contrast, \.contrast, for: displayID)
+    }
+
     func setSpeakerVolume(_ value: Double, for displayID: CGDirectDisplayID) {
-        guard let index = displays.firstIndex(where: { $0.id == displayID }), displays[index].speakerVolume != nil else { return }
+        guard setLevel(value, .speaker, \.speakerVolume, for: displayID), let key = memoryID(displayID) else { return }
+        memory.remember(volume: ControlValuePolicy.clamp(value), for: key)
+    }
+
+    @discardableResult
+    private func setLevel(_ value: Double, _ feature: DDCMonitorController.Feature,
+                          _ level: WritableKeyPath<DisplayControl, Double?>, for displayID: CGDirectDisplayID) -> Bool {
+        guard let index = displays.firstIndex(where: { $0.id == displayID }), displays[index][keyPath: level] != nil else { return false }
+        let control = DDCControl(id: displayID, feature: feature)
         let value = ControlValuePolicy.clamp(value)
         // Last level the monitor accepted; a drag must not roll back to an unsent slider position.
-        let previous = acceptedSpeakerVolume[displayID] ?? displays[index].speakerVolume
-        acceptedSpeakerVolume[displayID] = previous
-        displays[index].speakerVolume = value
-        if let key = memoryID(displayID) { memory.remember(volume: value, for: key) }
-        pendingSpeakerVolume[displayID]?.cancel()
-        var revisionState = speakerRevisions[displayID, default: DebounceRevision()]
+        let previous = acceptedLevels[control] ?? displays[index][keyPath: level]
+        acceptedLevels[control] = previous
+        displays[index][keyPath: level] = value
+        pendingLevels[control]?.cancel()
+        var revisionState = levelRevisions[control, default: DebounceRevision()]
         let revision = revisionState.issue()
-        speakerRevisions[displayID] = revisionState
-        pendingSpeakerVolume[displayID] = Task { [hardware] in
+        levelRevisions[control] = revisionState
+        pendingLevels[control] = Task { [hardware] in
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled, speakerRevisions[displayID]?.accepts(revision) == true else { return }
-            let succeeded = await hardware.setSpeakerVolume(value, displayID: displayID)
-            guard !Task.isCancelled, speakerRevisions[displayID]?.accepts(revision) == true,
+            guard !Task.isCancelled, levelRevisions[control]?.accepts(revision) == true else { return }
+            let succeeded = await hardware.setLevel(value, feature: feature, displayID: displayID)
+            guard !Task.isCancelled, levelRevisions[control]?.accepts(revision) == true,
                   let index = displays.firstIndex(where: { $0.id == displayID }) else { return }
-            pendingSpeakerVolume[displayID] = nil
-            acceptedSpeakerVolume[displayID] = nil
-            if succeeded {
-                displays[index].speakerWriteFailed = false
-                displays[index].speakerVolumeMessage = nil
+            pendingLevels[control] = nil
+            acceptedLevels[control] = nil
+            if !succeeded { displays[index][keyPath: level] = previous }
+            if feature == .contrast {
+                displays[index].contrastMessage = succeeded ? nil : "Could not set contrast. Check the connection and try again."
             } else {
-                displays[index].speakerVolume = previous
-                displays[index].speakerVolumeMessage = "Could not set monitor volume. Check the connection and try again."
-                displays[index].speakerWriteFailed = true
+                displays[index].speakerVolumeMessage = succeeded ? nil : "Could not set monitor volume. Check the connection and try again."
+                displays[index].speakerWriteFailed = !succeeded
             }
         }
+        return true
     }
 
     func setOutputVolume(_ value: Double) {

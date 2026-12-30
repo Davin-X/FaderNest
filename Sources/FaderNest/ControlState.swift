@@ -122,12 +122,16 @@ struct RefreshEdit {
 }
 
 extension DisplayControl {
-    func merging(_ edit: Self, brightness: RefreshEdit, speaker: RefreshEdit) -> Self {
+    func merging(_ edit: Self, brightness: RefreshEdit, contrast: RefreshEdit, speaker: RefreshEdit) -> Self {
         var merged = self
         if brightness.keepEdit {
             merged.brightness = edit.brightness
             merged.brightnessMode = edit.brightnessMode
             merged.brightnessMessage = edit.brightnessMessage
+        }
+        if contrast.keepEdit {
+            merged.contrast = edit.contrast
+            merged.contrastMessage = edit.contrastMessage
         }
         if speaker.keepEdit {
             merged.speakerVolume = edit.speakerVolume

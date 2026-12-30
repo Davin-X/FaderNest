@@ -1,5 +1,9 @@
 # FaderNest release notes
 
+## Unreleased
+
+- Add a contrast slider for external monitors that support it over DDC/CI (Apple silicon only).
+
 ## v0.2.0 — Per-display memory and open at login
 
 For Apple silicon and Intel Macs running macOS 14 or later. App build 2. The optional FaderNestAudio driver is unchanged at 1.0 (build 1).

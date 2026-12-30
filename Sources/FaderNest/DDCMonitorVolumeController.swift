@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-/// Validated brightness and speaker controls share a single EDID match.
+/// Validated brightness, contrast and speaker controls share a single EDID match.
 /// Uses Apple's IOAVService I2C bridge, the same Apple Silicon path used by the brightness backend.
 final class DDCMonitorController {
     private typealias ServiceRef = CFTypeRef
     private typealias CreateFn = @convention(c) (CFAllocator?, io_service_t) -> Unmanaged<CFTypeRef>?
     private typealias I2CFn = @convention(c) (CFTypeRef, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> IOReturn
 
-    enum Feature: UInt8 { case brightness = 0x10, speaker = 0x62 }
+    enum Feature: UInt8 { case brightness = 0x10, contrast = 0x12, speaker = 0x62 }
     private var services: [CGDirectDisplayID: ServiceRef] = [:]
     struct Limits {
         private var values: [CGDirectDisplayID: [Feature: UInt16]] = [:]

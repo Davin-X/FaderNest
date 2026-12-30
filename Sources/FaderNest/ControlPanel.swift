@@ -335,6 +335,27 @@ private struct DisplayCard: View {
                     .foregroundStyle(display.brightnessMode == .software ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let contrast = display.contrast {
+                HStack(spacing: 7) {
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.primary.opacity(0.65))
+                        .frame(width: 16)
+                    FaderSlider(value: contrastBinding, tint: .gray, knobSize: 15)
+                        .accessibilityLabel("\(display.name) contrast")
+                    Text("\(ControlValuePolicy.percentage(contrast))%")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.primary.opacity(0.75))
+                        .frame(width: 34, alignment: .trailing)
+                }
+                .help("Contrast")
+            }
+            if let message = display.contrastMessage {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let volume = display.speakerVolume {
                 HStack(spacing: 7) {
                     Image(systemName: "speaker.wave.2")
@@ -381,6 +402,13 @@ private struct DisplayCard: View {
         Binding(
             get: { controls.displays.first(where: { $0.id == display.id })?.brightness ?? display.brightness },
             set: { controls.setBrightness($0, for: display.id) }
+        )
+    }
+
+    private var contrastBinding: Binding<Double> {
+        Binding(
+            get: { controls.displays.first(where: { $0.id == display.id })?.contrast ?? display.contrast ?? 0 },
+            set: { controls.setContrast($0, for: display.id) }
         )
     }
 
