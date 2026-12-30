@@ -1,6 +1,6 @@
 # Setup, Permissions, and Recovery
 
-FaderNest supports macOS 14 and later on Apple silicon and Intel. On Intel Macs, external monitor DDC/CI brightness and monitor speaker controls are not available yet. Unsupported external displays use software dimming. The HDMI audio driver is built for both architectures.
+FaderNest supports macOS 14 and later on Apple silicon and Intel. On Intel Macs, external monitor DDC/CI brightness, contrast and monitor speaker controls are not available yet. Unsupported external displays use software dimming. The HDMI audio driver is built for both architectures.
 
 ## Install
 
@@ -25,6 +25,7 @@ The virtual device adjusts playback gain in software, not the monitor’s intern
 
 - **Hardware brightness:** Built-in and Apple (`0x610`) displays use `DisplayServices`. External monitors use validated DDC/CI (`0x10`) when supported by the monitor, cable, and adapter.
 - **Software dimming:** Unsupported displays fall back to reversible per-display gamma-table dimming with a **10% minimum**. Press `⌥⌘0` while FaderNest is focused to restore saved color tables.
+- **Contrast:** The slider appears only when the monitor reports contrast support over DDC/CI. It stops at 10% so the picture stays readable.
 - **Identical monitors:** If two connected displays share the same vendor and model IDs, DDC/CI controls are disabled to avoid adjusting the wrong monitor.
 - **Brightness key mirroring:** Enable mirroring in **Settings** and grant access in **System Settings → Privacy & Security → Accessibility**. Reopen FaderNest’s menu afterward. After replacing a locally ad hoc signed build, you may need to remove the old Accessibility entry and re-add the new app.
 - Click the **`ⓘ`** button on a display card to inspect why hardware brightness or monitor speaker control is unavailable.

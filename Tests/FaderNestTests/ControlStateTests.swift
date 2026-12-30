@@ -59,6 +59,7 @@ import Testing
 @Test func speakerVolumeRequestsIncludeBothAddresses() {
     #expect(DDCVolumeRequest.get(0x62) == [0x82, 0x01, 0x62, 0xDE])
     #expect(DDCVolumeRequest.get(0x10) == [0x82, 0x01, 0x10, 0xAC])
+    #expect(DDCVolumeRequest.get(0x12) == [0x82, 0x01, 0x12, 0xAE])
     #expect(DDCVolumeRequest.set(0x0123) == [0x84, 0x03, 0x62, 0x01, 0x23, 0xF8])
 }
 
@@ -80,8 +81,10 @@ import Testing
 
 @Test func refreshPreservesOnlyPendingOrNewerEdits() {
     let fresh = DisplayControl(id: 1, name: "Display", isBuiltIn: false,
-        brightness: 0.8, brightnessMode: .hardware, speakerVolume: 0.6)
+        brightness: 0.8, brightnessMode: .hardware, contrast: 0.7, speakerVolume: 0.6)
     var edit = fresh
+    edit.contrast = 0.3
+    edit.contrastMessage = "Retry"
     edit.brightness = 0.2
     edit.brightnessMode = .software
     edit.speakerVolume = nil
@@ -90,12 +93,23 @@ import Testing
     let unchanged = RefreshEdit(pending: false, start: 2, current: 2)
     let pending = RefreshEdit(pending: true, start: 2, current: 2)
     let newer = RefreshEdit(pending: false, start: nil, current: 1)
-    let drag = fresh.merging(edit, brightness: pending, speaker: unchanged)
+    let drag = fresh.merging(edit, brightness: pending, contrast: unchanged, speaker: unchanged)
     #expect(drag.brightness == 0.2 && drag.brightnessMode == .software)
+    #expect(drag.contrast == 0.7 && drag.contrastMessage == nil)
     #expect(drag.speakerVolume == 0.6 && !drag.speakerWriteFailed)
-    let failed = fresh.merging(edit, brightness: unchanged, speaker: newer)
+    let failed = fresh.merging(edit, brightness: unchanged, contrast: newer, speaker: newer)
     #expect(failed.brightness == 0.8 && failed.brightnessMode == .hardware)
+    #expect(failed.contrast == 0.3 && failed.contrastMessage == "Retry")
     #expect(failed.speakerVolume == nil && failed.speakerWriteFailed && failed.speakerVolumeMessage == "Retry")
+}
+
+@Test func contrastIsHiddenWhenMonitorReportsItUnsupported() {
+    var reply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x12, 0x00, 0x00, 0x64, 0x00, 0x4B, 0]
+    reply[10] = DDCVolumeReply.checksum(reply)
+    #expect(DDCVolumeReply.decode(reply, feature: 0x12)?.current == 75)
+    reply[3] = 0x01
+    reply[10] = DDCVolumeReply.checksum(reply)
+    #expect(DDCVolumeReply.decode(reply, feature: 0x12) == nil)
 }
 
 @Test func ddcFailuresAreIndependent() {

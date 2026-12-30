@@ -43,6 +43,7 @@ actor DisplayHardwareController {
             let current = useNative ? (try? brightness.getBrightness(displayID: id)).map(Double.init)
                 : ambiguous.contains(id) ? nil : ddc.readLevel(.brightness, displayID: id)
             let volume = info.isBuiltin || ambiguous.contains(id) ? nil : ddc.readLevel(.speaker, displayID: id)
+            let contrast = info.isBuiltin || ambiguous.contains(id) ? nil : ddc.readLevel(.contrast, displayID: id)
             let recovered = current != nil && restore(id)
             let mode: DisplayControl.BrightnessMode = recovered ? .hardware : .software
             let level = (recovered ? current : fallback.level(for: id)) ?? 1
@@ -52,6 +53,7 @@ actor DisplayHardwareController {
                 isBuiltIn: info.isBuiltin,
                 brightness: level,
                 brightnessMode: mode,
+                contrast: contrast,
                 speakerVolume: volume,
                 brightnessMessage: recovered ? nil : "Software dimming scales the color table (10% min, backlight unchanged; ⌥⌘0 restores it). If this monitor supports DDC/CI, check its OSD menu and cable/adapter.",
                 speakerVolumeMessage: !info.isBuiltin && volume == nil
@@ -100,8 +102,8 @@ actor DisplayHardwareController {
             message: restored ? "Original colors restored." : "Could not restore original colors.")
     }
 
-    func setSpeakerVolume(_ value: Double, displayID: CGDirectDisplayID) -> Bool {
-        ddc.writeLevel(.speaker, displayID: displayID, normalizedValue: Float(value))
+    func setLevel(_ value: Double, feature: DDCMonitorController.Feature, displayID: CGDirectDisplayID) -> Bool {
+        ddc.writeLevel(feature, displayID: displayID, normalizedValue: Float(value))
     }
 
     func reapplyDimming() {

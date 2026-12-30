@@ -41,6 +41,7 @@ macOS dims built-in screens and controls speaker volume effortlessly, but leaves
 | **Linked brightness** | Flip **Link brightness** to move every supported display together. Brightness-key mirroring targets external screens. |
 | **Audio output** | CoreAudio volume and native mute sync for adjustable devices, with per-device mute memory and stereo balance preservation. |
 | **HDMI / DP software volume** | Optional `libASPL` virtual driver and aggregate bridge for single-stream stereo **48 kHz** HDMI or DisplayPort outputs with no input channels. |
+| **Monitor contrast** | Hardware slider (10% minimum) whenever an external monitor answers validated DDC/CI contrast requests (`0x12`). |
 | **Monitor speakers** | Independent hardware slider whenever an external monitor answers validated DDC/CI speaker requests (`0x62`). |
 | **Menu bar & Dock** | Lives as a normal window, a menu bar popover, or menu-bar-only (**Keep in Menu Bar** / **Show in Dock**). |
 | **Updates** | Checks GitHub at most once a day while FaderNest runs (can be turned off in Settings) and when you click **Check for Updates**. Nothing downloads or installs on its own. |
@@ -61,7 +62,7 @@ To update, quit FaderNest and replace the old copy. **Settings → Check for Upd
 
 ## Quick start
 
-To build from source, needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness and speaker controls are not available yet. Unsupported displays use software dimming.
+To build from source, needs **macOS 14+** and Swift 6.3+. The app and optional audio driver are universal binaries for Apple silicon and Intel Macs. On Intel, external-monitor DDC/CI brightness, contrast and speaker controls are not available yet. Unsupported displays use software dimming.
 
 ```sh
 git clone https://github.com/Davin-X/FaderNest.git
